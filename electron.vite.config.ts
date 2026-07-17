@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react'
 const shared = resolve(__dirname, 'shared/index.ts')
 const adapters = resolve(__dirname, 'adapters')
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   main: {
     plugins: [externalizeDepsPlugin()],
     resolve: {
@@ -35,9 +35,17 @@ export default defineConfig({
     resolve: {
       alias: { '@shared': shared, '@': resolve(__dirname, 'renderer/src') }
     },
+    define: {
+      /**
+       * mock 剧本的点火器只在非生产构建里存在（M1 接上真实 CLI 后整体删除）。
+       * 不用 `import.meta.env.DEV`：electron-vite 构建时把 NODE_ENV 钉成 production，
+       * 那个标志在 `--mode development` 下也是 false，E2E 构建就找不到触发器了。
+       */
+      __MOCK_TRIGGER__: JSON.stringify(mode !== 'production')
+    },
     build: {
       outDir: 'out/renderer',
       rollupOptions: { input: resolve(__dirname, 'renderer/index.html') }
     }
   }
-})
+}))

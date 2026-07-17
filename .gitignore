@@ -6,3 +6,6 @@ dist/
 *.tsbuildinfo
 # reviewpack 生成物，随时可重跑
 .review/
+# Playwright 产物
+test-results/
+playwright-report/

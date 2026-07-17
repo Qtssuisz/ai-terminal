@@ -246,6 +246,13 @@ export type NormalizedEvent =
 /** 事件 type 字面量的 union。 */
 export type NormalizedEventType = NormalizedEvent['type']
 
+/**
+ * 去掉 `at` 的事件草稿 —— 时间戳由产出方在发出时统一盖。
+ * 必须写成条件类型才能在 union 上分发；直接 `Omit<NormalizedEvent, 'at'>`
+ * 会把判别式压平成一个大对象，`type` 就不再收窄字段了。
+ */
+export type EventDraft<T = NormalizedEvent> = T extends NormalizedEvent ? Omit<T, 'at'> : never
+
 /** type → 事件对象 的映射；`EventOf<'question.asked'>` 取具体类型。 */
 export type NormalizedEventMap = {
   [K in NormalizedEventType]: Extract<NormalizedEvent, { type: K }>

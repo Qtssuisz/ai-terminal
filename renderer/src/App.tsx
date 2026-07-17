@@ -1,62 +1,86 @@
-import { useEffect, useState } from 'react'
-import { DevEventConsole } from './DevEventConsole'
+import { useState } from 'react'
+import { PermissionOverlay } from './PermissionOverlay'
+import { QuestionOverlay } from './QuestionOverlay'
+import { TeamsPanel } from './TeamsPanel'
 import { TerminalTabs } from './TerminalTabs'
-
-/** M0-1 的 IPC 往返自检，常驻标题栏；桥断了一眼能看见。 */
-function PingBadge(): JSX.Element {
-  const [status, setStatus] = useState('…')
-
-  useEffect(() => {
-    const sentAt = Date.now()
-    window.api
-      .ping()
-      .then((pong) =>
-        setStatus(`${pong.reply} ${Date.now() - sentAt}ms · electron ${pong.versions.electron}`)
-      )
-      .catch((error: unknown) => {
-        console.error('[ipc] ping failed', error)
-        setStatus(error instanceof Error ? `ipc 断了：${error.message}` : 'ipc 断了')
-      })
-  }, [])
-
-  return <span className="ping-badge">{status}</span>
-}
-
-type View = 'terminal' | 'events'
+import { activeCount, waitingCount } from './session/state'
+import { useSession } from './session/useSession'
 
 /**
- * M0-3 的事件控制台与 M0-4 的终端外壳在这里并存，靠标题栏切换。
+ * 应用外壳，PRD §2 终态：
+ *   终端为底（普通命令照常跑）+ teams 面板按需唤出 + 权限/提问为模态浮层。
  *
- * 这是 M0-5 之前的过渡形态：PRD §2 的终态是「终端为底，agent 会话作为区块嵌入」，
- * 不是两个平级视图。M0-5 落 teams / 权限 / 提问三块 UI 时会把这个切换器一并去掉。
+ * 没有真实 CLI 之前，剧本需要有人点火 —— 故保留一个 dev-only 的 mock 触发器；
+ * M1 接上 Claude Code 适配器后，会话由「终端里跑起 agent」触发，触发器随之删除。
  */
 export function App(): JSX.Element {
-  const [view, setView] = useState<View>('terminal')
+  const session = useSession()
+  const [teamsOpen, setTeamsOpen] = useState(false)
+
+  const active = activeCount(session.state)
+  const waiting = waitingCount(session.state)
 
   return (
     <div className="shell">
       {/* hiddenInset 标题栏：左侧给交通灯让位，整条可拖拽窗口。 */}
       <div className="titlebar">
-        <div className="view-switch">
-          <button data-active={view === 'terminal'} onClick={() => setView('terminal')}>
-            终端
-          </button>
-          <button data-active={view === 'events'} onClick={() => setView('events')}>
-            mock 事件流
+        <span className="title-name">AI Terminal</span>
+
+        <div className="titlebar-right">
+          {__MOCK_TRIGGER__ && (
+            <button
+              className="mock-trigger"
+              onClick={session.start}
+              // 剧本只能从头播；跑起来后再点会重开一个会话，容易看花眼。
+              disabled={session.running && !session.state.result}
+            >
+              {session.running ? '剧本进行中' : '▶ 跑 mock 剧本'}
+            </button>
+          )}
+
+          <button
+            className="teams-toggle"
+            data-open={teamsOpen}
+            aria-label="Agent Teams"
+            onClick={() => setTeamsOpen((open) => !open)}
+          >
+            Teams
+            {/* 有 agent 活跃时角标提示；有人等我时角标变色 —— 「谁在等我」是核心问题（PRD §15）。 */}
+            {active > 0 && (
+              <span className="badge" data-waiting={waiting > 0}>
+                {waiting > 0 ? `${waiting} 等你` : active}
+              </span>
+            )}
           </button>
         </div>
-        <span className="title-name">AI Terminal</span>
-        <PingBadge />
       </div>
 
-      {/* 两块都保持挂载、靠 CSS 显隐：卸载终端会丢掉 xterm 的滚动缓冲，
-          卸载事件控制台会丢掉已播过的剧本事件 —— PTY 与剧本都活在主进程，不会跟着重来。 */}
-      <div className="view" data-active={view === 'terminal'}>
-        <TerminalTabs />
+      <div className="workbench">
+        {/* 终端是底座，始终挂载：teams 面板开合不该打断正在跑的命令。 */}
+        <div className="workbench-main">
+          <TerminalTabs />
+        </div>
+        {teamsOpen && <TeamsPanel state={session.state} />}
       </div>
-      <div className="view" data-active={view === 'events'}>
-        <DevEventConsole />
-      </div>
+
+      {/* 浮层是模态的：同一时刻最多一个，权限优先于提问 —— 权限卡着某个 agent 不能动。 */}
+      {session.state.pendingPermission ? (
+        <PermissionOverlay
+          request={session.state.pendingPermission}
+          onRespond={session.respondPermission}
+        />
+      ) : (
+        session.state.pendingQuestion && (
+          <QuestionOverlay
+            question={session.state.pendingQuestion}
+            askedBy={
+              session.state.lanes[session.state.pendingQuestion.agentId]?.ref.name ??
+              session.state.pendingQuestion.agentId
+            }
+            onAnswer={session.answerQuestion}
+          />
+        )
+      )}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import type { BackendKind, ControlMessage, NormalizedEvent } from '@shared'
+import type { BackendKind, ControlMessage, EventDraft, NormalizedEvent } from '@shared'
 
 /**
  * 适配器接口（PRD §6 第 2 层）。
@@ -22,8 +22,5 @@ export interface BackendAdapter {
   stop(): void
 }
 
-/**
- * 去掉 `at` 的事件 —— 时间戳由适配器在发出时统一盖，剧本不自己写。
- * 条件类型是为了在 union 上分发，直接 `Omit<NormalizedEvent, 'at'>` 会把判别式压平。
- */
-export type EventDraft<T = NormalizedEvent> = T extends NormalizedEvent ? Omit<T, 'at'> : never
+/** 事件草稿的别名，方便适配器侧引用；定义在 shared，UI 侧也用同一个。 */
+export type { EventDraft }

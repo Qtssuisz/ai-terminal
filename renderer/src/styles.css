@@ -2,8 +2,7 @@
  * 外壳样式。配色不在这里写死 —— CSS 变量由 main.tsx 从 shared/theme.ts 灌入
  * （那份取自 MarkdownToPDF 的 Claude 暖色配色）。
  *
- * 本文件目前同时服务 M0-4 的终端外壳与 M0-3 的临时事件控制台；
- * M0-5 落 teams / 权限 / 提问三块 UI 时，控制台那部分会随之删掉。
+ * 布局即 PRD §2 终态：终端为底、teams 面板按需从右侧唤出、权限/提问为模态浮层。
  */
 
 :root {
@@ -37,9 +36,9 @@ body {
   -webkit-app-region: drag;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   /* 左侧给 macOS 交通灯让位。 */
-  padding: 0 12px 0 82px;
+  padding: 0 10px 0 82px;
   color: var(--muted);
   font-size: 12px;
 }
@@ -49,55 +48,76 @@ body {
   text-align: center;
 }
 
-.ping-badge {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  opacity: 0.6;
-}
-
-/* M0-5 之前的过渡切换器：终端 / mock 事件流。 */
-.view-switch {
+.titlebar-right {
   -webkit-app-region: no-drag;
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
 }
 
-.view-switch button {
+.mock-trigger,
+.teams-toggle {
   background: transparent;
   color: var(--muted);
-  border: 0;
-  border-radius: 5px;
-  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
   font: inherit;
   font-size: 11px;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.view-switch button[data-active='true'] {
+.mock-trigger:hover:not(:disabled),
+.teams-toggle:hover {
+  color: var(--fg);
+  border-color: var(--muted);
+}
+
+.mock-trigger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.teams-toggle[data-open='true'] {
   background: var(--panel);
   color: var(--fg);
+  border-color: var(--accent);
 }
 
-.view-switch button:hover:not([data-active='true']) {
-  color: var(--fg);
+/* 角标：有 agent 活跃就提示；有人在等你时变强调色。 */
+.badge {
+  background: var(--muted);
+  color: var(--bg);
+  border-radius: 9px;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 600;
 }
 
-/* 非活跃视图保持挂载但不参与布局。 */
-.view {
+.badge[data-waiting='true'] {
+  background: var(--accent);
+}
+
+/* ── 工作区：终端为底 + teams 右侧 ──────────────────────────────────── */
+
+.workbench {
   flex: 1;
   min-height: 0;
-  flex-direction: column;
-}
-
-.view[data-active='true'] {
   display: flex;
 }
 
-.view[data-active='false'] {
-  display: none;
+.workbench-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-/* ── 终端 tab 条（M0-4）─────────────────────────────────────────────── */
+/* ── 终端 tab 条 ────────────────────────────────────────────────────── */
 
 .tabs {
   flex: 1;
@@ -160,7 +180,7 @@ body {
   margin-left: 4px;
 }
 
-/* ── 终端区（M0-4）──────────────────────────────────────────────────── */
+/* ── 终端区 ─────────────────────────────────────────────────────────── */
 
 .term-stack {
   flex: 1;
@@ -209,143 +229,413 @@ body {
   -webkit-user-select: text;
 }
 
-/* ── 事件控制台（M0-3 临时，M0-5 删）───────────────────────────────── */
+/* ── teams 面板 ─────────────────────────────────────────────────────── */
 
-.console {
-  flex: 1;
-  min-height: 0;
+.teams {
+  flex: none;
+  width: 320px;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
   display: flex;
   flex-direction: column;
 }
 
-.console-head {
+.teams-head {
   flex: none;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 14px;
+  gap: 8px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.teams-model {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.teams-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+.teams-empty {
+  color: var(--muted);
+  padding: 18px 12px;
+  text-align: center;
+}
+
+/* ── lane ───────────────────────────────────────────────────────────── */
+
+.lane {
+  position: relative;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* 缩进处的竖线，把派生层级画出来。 */
+.lane-branch {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+  margin-left: 20px;
+}
+
+.lane-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lane-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.lane-tag {
+  font-size: 10px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.lane-status {
+  margin-left: auto;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  color: var(--bg);
+  background: var(--muted);
+  white-space: nowrap;
+}
+
+.lane-status[data-status='running'],
+.lane-status[data-status='coordinating'] {
+  background: var(--accent);
+}
+
+/* 等待用户是唯一需要用户动手的状态，给足对比度。 */
+.lane-status[data-status='waiting_user'] {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.lane-status[data-status='failed'] {
+  background: var(--danger);
+}
+
+.lane-status[data-status='done'] {
+  background: var(--border);
+  color: var(--muted);
+}
+
+.lane-progress {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.bar {
+  flex: 1;
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+/* 后端给不出 pct 时的无限条，别假装 0%。 */
+.bar[data-indeterminate='true'] .bar-fill {
+  width: 35%;
+  animation: slide 1.4s ease-in-out infinite;
+}
+
+@keyframes slide {
+  0% {
+    margin-left: -35%;
+  }
+  100% {
+    margin-left: 100%;
+  }
+}
+
+.lane-progress-label,
+.lane-text,
+.lane-summary {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lane-text,
+.lane-summary {
+  margin-top: 5px;
+  line-height: 1.5;
+}
+
+.lane-summary[data-failed='true'] {
+  color: var(--danger);
+}
+
+/* ── agent 间消息流 ─────────────────────────────────────────────────── */
+
+.msgs {
+  padding: 10px 12px;
+}
+
+.msgs-head {
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 7px;
+}
+
+.msg {
+  border-left: 2px solid var(--border);
+  padding: 3px 0 3px 8px;
+  margin-bottom: 8px;
+}
+
+.msg-route {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.msg-route .arrow {
+  color: var(--accent);
+}
+
+.msg-text {
+  font-size: 11px;
+  color: var(--fg);
+  opacity: 0.85;
+  margin-top: 2px;
+  line-height: 1.5;
+}
+
+/* ── 上下文条 ───────────────────────────────────────────────────────── */
+
+.teams-foot {
+  flex: none;
+  border-top: 1px solid var(--border);
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 10.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ctx-bar {
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.ctx-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+/* ── 浮层 ───────────────────────────────────────────────────────────── */
+
+.overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 100;
+}
+
+.overlay {
+  width: min(560px, 100%);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 45%);
+}
+
+.overlay-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.overlay-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.overlay-sep {
+  color: var(--muted);
+}
+
+.overlay-origin {
   color: var(--muted);
   font-size: 12px;
 }
 
-.log {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 8px 14px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-  -webkit-user-select: text;
-}
-
-.log-row {
-  display: flex;
-  gap: 10px;
-  padding: 2px 0;
-  align-items: baseline;
-}
-
-.log-type {
-  flex: none;
-  width: 190px;
+.overlay-origin strong {
   color: var(--accent);
-  opacity: 0.85;
-}
-
-.log-text {
-  color: var(--fg);
-  opacity: 0.85;
-  word-break: break-word;
-}
-
-.prompts {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 0 14px 14px;
-}
-
-.card {
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  background: var(--panel);
-  border-radius: 8px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.card-title {
   font-weight: 600;
 }
 
-.from {
-  color: var(--accent);
-  font-weight: 400;
+.danger-tag {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--bg);
+  background: var(--danger);
+  border-radius: 4px;
+  padding: 1px 6px;
 }
 
-.cmd {
+.overlay-cmd {
   margin: 0;
-  padding: 8px 10px;
-  /* 比卡片底色更深一档，把命令衬出来。 */
+  padding: 10px 12px;
   background: var(--bg);
   border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
+  line-height: 1.5;
   overflow-x: auto;
   -webkit-user-select: text;
 }
 
-.desc {
-  color: var(--fg);
+.overlay-cmd[data-dangerous='true'] {
+  border: 1px solid var(--danger);
 }
 
-.reason {
-  color: var(--muted);
+.overlay-tool {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
+  color: var(--muted);
 }
 
-.options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.overlay-desc {
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 
-.options-column {
+.overlay-reason {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.overlay-options {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin-top: 2px;
 }
 
-.option-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  cursor: pointer;
-}
-
-.option-row em {
-  color: var(--muted);
-  font-style: normal;
-}
-
-.console button,
-.prompts button {
+.overlay-option {
+  text-align: left;
   font: inherit;
   font-size: 12px;
-  color: var(--bg);
-  background: var(--accent);
-  border: 0;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 5px 12px;
+  padding: 8px 11px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.overlay-option:hover:not(:disabled),
+.overlay-option:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.overlay-option:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 放行是默认动作，给它强调色；拒绝走危险色。 */
+.overlay-option[data-decision='allow_once'] {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.overlay-option[data-decision='deny'] {
+  color: var(--danger);
+}
+
+.overlay-option em {
+  font-style: normal;
+  font-size: 10.5px;
+  opacity: 0.7;
+}
+
+/* ── 提问选项 ───────────────────────────────────────────────────────── */
+
+.question-options {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.question-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 9px;
+  align-items: baseline;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
   cursor: pointer;
 }
 
-.console button:hover,
-.prompts button:hover {
-  opacity: 0.9;
+.question-option[data-picked='true'] {
+  border-color: var(--accent);
+}
+
+.question-option input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+.question-label {
+  font-size: 12px;
+}
+
+.question-desc {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
 }
