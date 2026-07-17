@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.10 |
+| 版本 | v0.11 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -158,7 +158,7 @@ UI → 后端的控制消息：
 **8.4 提问与来源归位**
 - **当前范围（已定）**：所有提问（AskUserQuestion）统一走**主 agent**。子 agent 需要用户决策时，由主 agent 代为提出——弹出多选浮层正常应答。本期不做子 agent 提问的结构化归属（受平台约束：AskUserQuestion 不支持子 agent）。
 - **子 agent 状态展示（本期重点）**：提问虽走主 agent，UI 仍在 teams 面板实时显示各子 agent 的状态 / 进度 / 输出（见 §8.3）。这是本期 teams-first 的主要价值。
-- **权限请求归位（已确认可行）**：平台的权限提示本身就标注发起 agent（真实例：`Bash command · from the async-ws-pr3 agent`）。故子 agent 的权限请求**能明确归位**；实现上只需确认该 agent 标识在所选通道（`canUseTool` context / permission-prompt-tool 载荷 / 流中 `parent_tool_use_id` 关联）的取值字段（M1 确认，见 §12）。
+- **权限请求归位（已确认可行，机制已定向）**：平台 TUI 已标注发起 agent（真实例：`Bash command · from the async-ws-pr3 agent`）。M1-1 文档确认：SDK `canUseTool` 回调**不携带**发起子 agent 标识——归位走**流中 `parent_tool_use_id` 关联 `subagent.spawned`**，而非回调直取。具体取值字段与关联时机由 M1-2 真跑多子 agent 钉死；拿不到降级为按会话分组（§7）。
 - **Backlog（后续再议，先记录）**：主 agent 代问时其文本常含子 agent 名字（非结构化）；后续可尝试从主 agent 文本推断"实际是哪个子 agent 需要此决策"，做软性来源标注。本期不实现。
 
 **8.5 Diff / 审阅**
@@ -204,6 +204,8 @@ UI → 后端的控制消息：
 
 **决策规则**：M1 先做 auth spike——验证 SDK `query()` 在**不设 `ANTHROPIC_API_KEY`** 时能否用订阅登录跑通。能 → M1 用 SDK（快、canUseTool 齐全）；被迫要 API key → 用 Raw CLI + permission-prompt-tool。两条路对上层暴露同一套归一化事件与控制消息。
 
+**已定（v0.11 · M1-1 实测）· SDK 路径**：不设 `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` 时 `query()` 跑通，`system.init` 回 `apiKeySource: "none"` 且真实返回结果——纯订阅 OAuth 鉴权，免 key 成立。通道定为 **SDK**（`canUseTool` 同时处理权限与提问）。Raw CLI 不启用，仅留调用形状备查。附注：`canUseTool` 返回形状官方文档有歧义（`{allow:true}` 系 vs `{behavior:"allow",updatedInput}` 系），M1-3 实测钉死。
+
 **注意**：`--bare` 跳过 OAuth 且未来可能成为 `-p` 默认；必须显式走非 bare 以保住订阅登录。
 
 ---
@@ -212,13 +214,13 @@ UI → 后端的控制消息：
 
 | 归一化事件/能力 | Claude Code | Codex |
 |---|---|---|
-| 驱动方式 | spawn 已安装 claude（stream-json，非 bare） | spawn 已安装 codex（exec / app-server JSON） |
+| 驱动方式 | Agent SDK `query()`（非 bare，订阅登录；M1-1 实测 `apiKeySource:none`） | spawn 已安装 codex（exec / app-server JSON） |
 | 权限 | `canUseTool` 回调 | approval modes / hooks |
 | 提问 | `AskUserQuestion` 工具 | 待确认其等价事件 |
-| 子 agent 归属 | `parent_tool_use_id` | **需确认**是否带父 id，否则降级 |
+| 子 agent 归属 | canUseTool 回调**不带**发起 agent；用流中 `parent_tool_use_id` 关联 `subagent.spawned`（M1-2 钉死字段/时机）；拿不到降级为按会话分组 | **需确认**是否带父 id，否则降级 |
 | agent 间消息 | `SendMessage` | 待确认 |
 | 鉴权 | 已登录 claude 自理（非 bare 读 OAuth/keychain，订阅登录） | 已登录 codex 自理 |
-| 权限（交互） | SDK `canUseTool`；或 raw CLI `--permission-prompt-tool`（自托管 MCP 权限工具）。**平台提示含发起 agent 标注** | approval modes / hooks |
+| 权限（交互） | SDK `canUseTool`（同时处理权限与 AskUserQuestion；返回形状 M1-3 钉死） | approval modes / hooks |
 | 提问（AskUserQuestion） | 支持，但**仅主 agent**（子 agent 不可用）；SDK 经 `canUseTool` 应答 | 待确认 |
 
 > M4 前必须先核对 Codex App Server / exec 的事件 schema，确认归属与提问的可得性。
@@ -237,7 +239,7 @@ UI → 后端的控制消息：
 | 订阅登录：个人自用清晰，但第三方分发"提供订阅登录"受 ToS 限制 | 采取"仅托管用户自有 CLI、不中介登录"姿态；大规模分发前与 Anthropic 确认，或改用 API key |
 | 交互权限：SDK canUseTool 最省事但订阅登录属灰区；raw CLI 保登录但需自托管 MCP 权限工具 | M1 auth spike 定夺（见 §10）；适配器接口对两路一致 |
 | **AskUserQuestion 不支持子 agent**（已验证）：多选提问只能来自主 agent | 提问归位仅对主 agent；子 agent 只归位权限/状态/输出，§8.4 已据此收敛 |
-| 子 agent 权限请求归属：平台已在提示中标注发起 agent（真实例已证），仅需确认程序取值字段 | M1 确认取值通道（`canUseTool` context / permission-prompt-tool 载荷 / `parent_tool_use_id` 关联）；能力本身已确认可行 |
+| 子 agent 权限请求归属：平台已在提示中标注发起 agent（真实例已证），仅需确认程序取值字段 | M1-1 已定向：canUseTool 不带发起 agent，走流中 `parent_tool_use_id` 关联；M1-2 真跑钉死字段/时机 |
 | `--bare` 未来可能成 `-p` 默认，会跳过 OAuth 强制 API key | 显式以非 bare 运行；启动自检认证方式 |
 | VSCode/Cursor 集成终端泄漏 `ELECTRON_RUN_AS_NODE=1`，令 electron 退化纯 Node、`require('electron')` 无 app | dev/start 脚本前置 `env -u ELECTRON_RUN_AS_NODE`（仅作用该进程）；跨平台写法 M1 补 |
 
