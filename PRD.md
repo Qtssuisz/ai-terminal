@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.16 |
+| 版本 | v0.17 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -92,7 +92,7 @@ xterm.js 渲染 + node-pty 起 PTY。承载普通 shell 使用；agent 会话作
 
 IPC 契约通道（shared 层）：`session:start`（渲染进程订阅完再请求开跑，避免开场事件丢失）、`session:event`（后端→UI 事件）、`session:control`（UI→后端控制消息）。契约模块 `shared/ipc.ts`、`shared/terminal.ts`、`shared/theme.ts`（主题单一真相），统一从 `@shared` 单入口导出。
 
-会话模型（M1-4 实测）：M1 用**单发模式**——`start()` 发完首轮 prompt 即关闭输入流，`query()` 跑完即终止、`session.result` 落地（流式输入为多轮设计，不自终止单轮任务）。**多轮会话**（后续 `input.send` / `resume` 续接）留后续里程碑；设计选项待定：每轮单发 + `resume` vs 长驻流式输入。
+会话模型（M2-0 定案 · 长驻流式输入）：`start()` 开输入流并**常开**；`input.send` 喂后续轮；**轮边界信号 = `result` 消息**（每见一个 result 即本轮完成，可喂下一条）；会话结束 = 用户 stop / 关流。一个 translator 实例贯穿整个会话——归属/派生树状态自然累积（这是选长驻流式而非 resume-逐轮的决定性理由：逐轮新 query 会丢失前轮的树）。`resume`（SDK 落盘 `~/.claude/projects/`）真续接上下文、`session_id` 不变，留作**后续能力**（关应用后重开历史会话），不占主地基。（此前 M1 的单发模式为 SDK 行为所迫的权宜，M2-0 已取代。）
 
 ---
 
@@ -132,6 +132,8 @@ UI → 后端的控制消息：
 > v0.7 已应用（M0-2 实测收紧）：事件同时带 `agentId`（稳定，→ lane）与 `parentToolUseId`（→ 派生树），适配器负责由后者映射前者；`session.started` 增 `mainAgent`；`tool.permission_required` 展开为 §8.2 字段；`permission.respond` 拆判别 union；`AgentStatus` 含 `failed`、`subagent.finished` 增 `isError`。
 >
 > v0.13（M1-3 实测）：`session.result` 为终态、迭代结束只发一次（真实流中背景子 agent 各产一条 `result`，中间的仅更 `context.updated`）；`subagent.spawned.agentId` = 派生它的 `Agent` tool_use id。
+>
+> v0.17（M2-0 定案 · 多轮）：`session.result` 语义由"会话终态"改为**本轮完成**（多轮下每轮一个 result；M1 单发语境下它恰为终态，故 v0.13 在该语境仍成立）。"本轮完成 vs 会话结束"的表达（新增 `turn.completed` 事件，或给 result 加 `final?` 标记）留 M2-1 按 UI 用法定。中断：`query.interrupt()` 中断当前轮、会话存活，被中断轮产出 `is_error:true` 的 result——**UI 必须区分"用户中断"与"真错误"，不都标红**。
 
 ---
 
