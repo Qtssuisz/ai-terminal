@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.13 |
+| 版本 | v0.14 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -91,6 +91,8 @@ xterm.js 渲染 + node-pty 起 PTY。承载普通 shell 使用；agent 会话作
 数据流：`用户操作 → UI → 控制消息 → 适配器 → CLI`；`CLI → 适配器 → 归一化事件 → UI`。
 
 IPC 契约通道（shared 层）：`session:start`（渲染进程订阅完再请求开跑，避免开场事件丢失）、`session:event`（后端→UI 事件）、`session:control`（UI→后端控制消息）。契约模块 `shared/ipc.ts`、`shared/terminal.ts`、`shared/theme.ts`（主题单一真相），统一从 `@shared` 单入口导出。
+
+会话模型（M1-4 实测）：M1 用**单发模式**——`start()` 发完首轮 prompt 即关闭输入流，`query()` 跑完即终止、`session.result` 落地（流式输入为多轮设计，不自终止单轮任务）。**多轮会话**（后续 `input.send` / `resume` 续接）留后续里程碑；设计选项待定：每轮单发 + `resume` vs 长驻流式输入。
 
 ---
 
