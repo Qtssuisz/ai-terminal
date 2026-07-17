@@ -80,32 +80,53 @@ test('teams 面板：按需唤出、角标提示、派生树把子 agent 挂在�
   await expect(page.locator('.msg-text').first()).toBeVisible()
 })
 
-test('权限浮层：照 §8.2 真实例还原，归属到发起的子 agent', async () => {
+test('权限卡片：照 §8.2 真实例还原，归属到发起的子 agent', async () => {
   await runScriptUntilPermission(['PR #3'])
 
-  const permission = page.locator('.overlay[aria-label="Bash command"]')
+  const permission = page.locator('.perm-card[aria-label="Bash command"]')
   await expect(permission).toBeVisible()
 
   // 四段：标题 + 归属 / 命令 / 描述 / 触发原因。
-  await expect(permission.locator('.overlay-title')).toHaveText('Bash command')
-  await expect(permission.locator('.overlay-origin')).toHaveText(/from the async-ws-pr3 agent/)
-  await expect(permission.locator('.overlay-cmd')).toHaveText(
+  await expect(permission.locator('.perm-title')).toHaveText('Bash command')
+  await expect(permission.locator('.perm-origin')).toHaveText(/from the async-ws-pr3 agent/)
+  await expect(permission.locator('.perm-cmd')).toHaveText(
     'git checkout main && git pull --ff-only'
   )
-  await expect(permission.locator('.overlay-desc')).toHaveText('Checkout main and pull')
-  await expect(permission.locator('.overlay-reason')).toHaveText(
+  await expect(permission.locator('.perm-desc')).toHaveText('Checkout main and pull')
+  await expect(permission.locator('.perm-reason')).toHaveText(
     /Ask rule Bash\(git checkout \*\) overrides auto mode/
   )
 
   // 四个选项：允许一次 / 总是允许 / 编辑 / 拒绝。
-  await expect(permission.locator('.overlay-option')).toHaveCount(4)
+  await expect(permission.locator('.perm-option')).toHaveCount(4)
+})
+
+test('权限卡片非模态：弹出时 teams 面板仍能打开（M0-7 的存在理由）', async () => {
+  // 从头点火，此时 teams 还没开。
+  await page.locator('.mock-trigger').click()
+
+  const question = page.locator('.overlay[aria-label="补测范围"]')
+  await question.locator('.question-option', { hasText: 'PR #3' }).click()
+  await question.locator('.overlay-option').click()
+
+  // 权限卡片出现。
+  const permission = page.locator('.perm-card[aria-label="Bash command"]')
+  await expect(permission).toBeVisible()
+
+  // 关键：卡片在场时，teams 开关不被遮挡、能点开 —— 模态 backdrop 会挡住它。
+  await page.locator('.teams-toggle').click()
+  await expect(page.locator('.teams')).toBeVisible()
+
+  // 面板与卡片同屏并存，都可见。
+  await expect(permission).toBeVisible()
+  await expect(page.locator('.lane', { hasText: 'async-ws-pr3' })).toBeVisible()
 })
 
 test('拒绝 → 该子 agent 走失败分支，lane 变失败态', async () => {
   await runScriptUntilPermission(['PR #3'])
 
-  const permission = page.locator('.overlay[aria-label="Bash command"]')
-  await permission.locator('.overlay-option[data-decision="deny"]').click()
+  const permission = page.locator('.perm-card[aria-label="Bash command"]')
+  await permission.locator('.perm-option[data-decision="deny"]').click()
   await expect(permission).toBeHidden()
 
   await page.locator('.teams-toggle').click()
@@ -117,8 +138,8 @@ test('拒绝 → 该子 agent 走失败分支，lane 变失败态', async () => 
 test('放行 → 同一个子 agent 走完成分支', async () => {
   await runScriptUntilPermission(['PR #3'])
 
-  const permission = page.locator('.overlay[aria-label="Bash command"]')
-  await permission.locator('.overlay-option[data-decision="allow_once"]').click()
+  const permission = page.locator('.perm-card[aria-label="Bash command"]')
+  await permission.locator('.perm-option[data-decision="allow_once"]').click()
   await expect(permission).toBeHidden()
 
   await page.locator('.teams-toggle').click()
@@ -127,17 +148,14 @@ test('放行 → 同一个子 agent 走完成分支', async () => {
 })
 
 test('一个 agent 卡在等用户时，后台 agent 不受阻塞（PRD §3 核心场景）', async () => {
-  // 先把面板开着再跑剧本。
-  // 注意：权限浮层是模态的，backdrop 会挡住 teams 开关 —— 浮层弹出后就开不了面板了。
-  // 已开着的面板能透过半透明 backdrop 看见，所以这条模拟的是「用户盯着面板等」的流程。
+  await runScriptUntilPermission(['PR #3', 'PR #5'])
+
+  // 权限卡片还在（没人应答）。非模态，所以这次可以在卡片在场时才开面板。
+  await expect(page.locator('.perm-card[aria-label="Bash command"]')).toBeVisible()
   await page.locator('.teams-toggle').click()
   await expect(page.locator('.teams')).toBeVisible()
 
-  await runScriptUntilPermission(['PR #3', 'PR #5'])
-
-  // 权限浮层还开着（没人应答），后台那个已经自己跑起来了。
-  await expect(page.locator('.overlay[aria-label="Bash command"]')).toBeVisible()
-
+  // 后台那个不受权限卡片阻塞，已经自己跑起来了。
   const background = page.locator('.lane', { hasText: 'async-ws-pr5' })
   await expect(background.locator('.lane-status')).toHaveText('后台')
   await expect(background.locator('.bar-fill')).toBeVisible()

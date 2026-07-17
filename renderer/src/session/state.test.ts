@@ -134,9 +134,60 @@ describe('lane 状态', () => {
       }
     ])
 
-    expect(state.pendingPermission?.origin.name).toBe('async-ws-pr3')
+    expect(state.pendingPermissions).toHaveLength(1)
+    expect(state.pendingPermissions[0]?.origin.name).toBe('async-ws-pr3')
     expect(state.lanes['agent-a']?.status).toBe('waiting_user')
     expect(waitingCount(state)).toBe(1)
+  })
+
+  it('多 agent 的权限请求并存堆叠，各自独立应答（PRD §8.2 v0.10）', () => {
+    const mkPermission = (agentId: string, name: string, toolUseId: string) =>
+      ({
+        type: 'tool.permission_required' as const,
+        toolUseId,
+        toolName: 'Bash',
+        title: 'Bash command',
+        origin: { agentId, name, isMain: false },
+        input: {},
+        command: 'git status',
+        dangerous: false,
+        options: [{ id: 'ok', label: 'Yes', decision: 'allow_once' as const }],
+        parentToolUseId: null
+      }) satisfies EventDraft
+
+    let state = fold([
+      started,
+      mkPermission('agent-a', 'worker-a', 'tool-a'),
+      mkPermission('agent-b', 'worker-b', 'tool-b')
+    ])
+
+    // 两条并存，按到达顺序。
+    expect(state.pendingPermissions.map((request) => request.toolUseId)).toEqual([
+      'tool-a',
+      'tool-b'
+    ])
+
+    // 应答其中一条，另一条还在。
+    state = sessionReducer(state, { kind: 'permission.resolved', toolUseId: 'tool-a' })
+    expect(state.pendingPermissions.map((request) => request.toolUseId)).toEqual(['tool-b'])
+  })
+
+  it('同一 toolUseId 重复到达不叠两张，替换即可', () => {
+    const permission = {
+      type: 'tool.permission_required' as const,
+      toolUseId: 'tool-x',
+      toolName: 'Bash',
+      title: 'Bash command',
+      origin: { agentId: 'agent-a', name: 'worker-a', isMain: false },
+      input: {},
+      command: 'ls',
+      dangerous: false,
+      options: [{ id: 'ok', label: 'Yes', decision: 'allow_once' as const }],
+      parentToolUseId: null
+    } satisfies EventDraft
+
+    const state = fold([started, permission, permission])
+    expect(state.pendingPermissions).toHaveLength(1)
   })
 
   it('用户应答后浮层立刻关掉，不等后端回声', () => {

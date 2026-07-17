@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import type { ControlMessage, PermissionOption } from '@shared'
+import type { ControlMessage, PermissionOption, ToolPermissionRequiredEvent } from '@shared'
 import { initialState, sessionReducer, type SessionState } from './state'
 
 /**
@@ -12,8 +12,8 @@ export interface SessionHandle {
   running: boolean
   /** 点火：请求主进程建会话并播剧本。 */
   start: () => void
-  /** 应答权限浮层。 */
-  respondPermission: (option: PermissionOption) => void
+  /** 应答某一张权限卡片（多张并存，故须指明是哪条请求）。 */
+  respondPermission: (request: ToolPermissionRequiredEvent, option: PermissionOption) => void
   /** 应答提问浮层。 */
   answerQuestion: (selection: string[]) => void
 }
@@ -41,11 +41,9 @@ export function useSession(): SessionHandle {
   }, [])
 
   const respondPermission = useCallback(
-    (option: PermissionOption) => {
-      const request = state.pendingPermission
-      if (!request) return
-      // 先关浮层再发消息：等后端回声会让浮层多挂几百毫秒，手感像卡住。
-      dispatch({ kind: 'permission.resolved' })
+    (request: ToolPermissionRequiredEvent, option: PermissionOption) => {
+      // 先摘卡片再发消息：等后端回声会让卡片多挂几百毫秒，手感像卡住。
+      dispatch({ kind: 'permission.resolved', toolUseId: request.toolUseId })
       if (option.decision === 'edit') {
         // 本期不做参数编辑器（归 M3 的 diff/审阅）；原样回传以走通 edit 通路。
         send({
@@ -64,7 +62,7 @@ export function useSession(): SessionHandle {
         decision: option.decision
       })
     },
-    [send, state.pendingPermission]
+    [send]
   )
 
   const answerQuestion = useCallback(
