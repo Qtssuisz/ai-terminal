@@ -5,6 +5,7 @@
 
 import type { ControlMessage } from './control'
 import type { NormalizedEvent } from './events'
+import type { TerminalApi } from './terminal'
 
 /** IPC 通道名；两侧都从这里取，避免字符串手写漂移。 */
 export const IPC = {
@@ -18,7 +19,20 @@ export const IPC = {
   /** main → renderer 单向推送：一条归一化事件（M0-3 起由适配器喂）。 */
   sessionEvent: 'session:event',
   /** renderer → main 单向发送：一条控制消息（M0-3 起由适配器消费）。 */
-  sessionControl: 'session:control'
+  sessionControl: 'session:control',
+
+  /** invoke/handle：开一个 PTY，返回 TerminalId。 */
+  terminalCreate: 'terminal:create',
+  /** renderer → main：把键入写进 PTY。 */
+  terminalInput: 'terminal:input',
+  /** renderer → main：PTY 尺寸变化。 */
+  terminalResize: 'terminal:resize',
+  /** renderer → main：关掉 PTY。 */
+  terminalClose: 'terminal:close',
+  /** main → renderer：PTY 的一段输出。 */
+  terminalData: 'terminal:data',
+  /** main → renderer：PTY 退出。 */
+  terminalExit: 'terminal:exit'
 } as const
 
 /** ping 的应答载荷。 */
@@ -44,4 +58,6 @@ export interface RendererApi {
   startSession(): Promise<void>
   /** 发一条控制消息给后端适配器。 */
   sendControl(message: ControlMessage): void
+  /** 终端外壳：开/写/改尺寸/关 PTY，以及订阅其输出（M0-4）。 */
+  terminal: TerminalApi
 }
