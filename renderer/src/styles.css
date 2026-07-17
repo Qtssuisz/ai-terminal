@@ -455,7 +455,154 @@ body {
   background: var(--accent);
 }
 
-/* ── 浮层 ───────────────────────────────────────────────────────────── */
+/* ── 权限卡片（非模态堆叠，PRD §8.2 v0.10）─────────────────────────── */
+
+/* 浮在右下角，不铺 backdrop —— teams 面板与终端始终可见、可操作。 */
+.perm-stack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: min(440px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 90;
+  /* 多条时从底往上堆，最新的在最下、离视线最近。 */
+  max-height: calc(100vh - 60px);
+  overflow-y: auto;
+}
+
+.perm-stack-count {
+  align-self: flex-end;
+  font-size: 11px;
+  color: var(--bg);
+  background: var(--accent);
+  border-radius: 9px;
+  padding: 2px 9px;
+  font-weight: 600;
+}
+
+.perm-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+}
+
+.perm-card[data-dangerous='true'] {
+  border-left-color: var(--danger);
+}
+
+.perm-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.perm-title {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.perm-sep {
+  color: var(--muted);
+}
+
+.perm-origin {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.perm-origin strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.perm-cmd {
+  margin: 0;
+  padding: 9px 11px;
+  background: var(--bg);
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  -webkit-user-select: text;
+}
+
+.perm-cmd[data-dangerous='true'] {
+  border: 1px solid var(--danger);
+}
+
+.perm-tool {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.perm-desc {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.perm-reason {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.perm-options {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.perm-option {
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 11px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.perm-option:hover,
+.perm-option:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.perm-option[data-decision='allow_once'] {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.perm-option[data-decision='deny'] {
+  color: var(--danger);
+}
+
+.perm-option em {
+  font-style: normal;
+  font-size: 10.5px;
+  opacity: 0.7;
+}
+
+/* ── 提问浮层（聚焦式模态，仅主 agent）─────────────────────────────── */
 
 .overlay-backdrop {
   position: fixed;
@@ -516,37 +663,9 @@ body {
   padding: 1px 6px;
 }
 
-.overlay-cmd {
-  margin: 0;
-  padding: 10px 12px;
-  background: var(--bg);
-  border-radius: 6px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-x: auto;
-  -webkit-user-select: text;
-}
-
-.overlay-cmd[data-dangerous='true'] {
-  border: 1px solid var(--danger);
-}
-
-.overlay-tool {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  color: var(--muted);
-}
-
 .overlay-desc {
   font-size: 12.5px;
   line-height: 1.55;
-}
-
-.overlay-reason {
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.5;
 }
 
 .overlay-options {

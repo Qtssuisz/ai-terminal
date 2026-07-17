@@ -62,9 +62,12 @@ export interface SessionState {
   toolUseOrigin: Record<ToolUseId, AgentId>
   messages: AgentMessage[]
   context?: { usedTokens: number; maxTokens: number; pct: number }
-  /** 当前待应答的权限请求；同一时刻只显示一个浮层。 */
-  pendingPermission?: ToolPermissionRequiredEvent
-  /** 当前待应答的提问。 */
+  /**
+   * 待应答的权限请求，可多条并存（PRD §8.2 v0.10：非模态堆叠）。
+   * 按到达顺序排；多 agent 并发时各自的请求互不阻塞，用户逐一处置。
+   */
+  pendingPermissions: ToolPermissionRequiredEvent[]
+  /** 当前待应答的提问；提问仅主 agent、单个，保持聚焦式（PRD §8.4）。 */
   pendingQuestion?: QuestionAskedEvent
   /** 会话终态。 */
   result?: { text: string; isError: boolean }
@@ -74,14 +77,15 @@ export const initialState: SessionState = {
   lanes: {},
   order: [],
   toolUseOrigin: {},
-  messages: []
+  messages: [],
+  pendingPermissions: []
 }
 
 export type SessionAction =
   /** 收到一条后端事件。 */
   | { kind: 'event'; event: NormalizedEvent }
-  /** 用户应答了权限浮层 —— 立刻关掉，不等后端回声。 */
-  | { kind: 'permission.resolved' }
+  /** 用户应答了某条权限卡片 —— 按 toolUseId 从堆叠里摘掉，不等后端回声。 */
+  | { kind: 'permission.resolved'; toolUseId: ToolUseId }
   /** 用户应答了提问浮层。 */
   | { kind: 'question.resolved' }
 
@@ -184,7 +188,14 @@ function patchLane(state: SessionState, agentId: AgentId, patch: Partial<AgentLa
 }
 
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
-  if (action.kind === 'permission.resolved') return { ...state, pendingPermission: undefined }
+  if (action.kind === 'permission.resolved') {
+    return {
+      ...state,
+      pendingPermissions: state.pendingPermissions.filter(
+        (request) => request.toolUseId !== action.toolUseId
+      )
+    }
+  }
   if (action.kind === 'question.resolved') return { ...state, pendingQuestion: undefined }
 
   const event = action.event
@@ -224,7 +235,11 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         ref: event.origin,
         status: 'waiting_user'
       })
-      return { ...withLane, pendingPermission: event }
+      // 追加到堆叠尾部；同一 toolUseId 重复到达时替换，不叠两张。
+      const rest = withLane.pendingPermissions.filter(
+        (request) => request.toolUseId !== event.toolUseId
+      )
+      return { ...withLane, pendingPermissions: [...rest, event] }
     }
 
     case 'tool.result':

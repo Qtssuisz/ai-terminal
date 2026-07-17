@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.9 |
+| 版本 | v0.10 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -139,13 +139,15 @@ UI → 后端的控制消息：
 - **NFR（M0-4 落实）**：xterm scrollback 上限 10 万行（xterm 逐行预分配内存，勿照搬 ghostty 的 1e8）；PTY 操作校验窗口归属（terminal id 为渲染进程不可信输入，禁跨窗口操作，有专测）；向子进程剔除 `ELECTRON_*` 环境变量；xterm 保持 DOM 渲染器（不启用 canvas/webgl），使 `.xterm-rows` 保留真实文本以便 E2E 断言，勿为性能擅自切换。
 
 **8.2 权限请求 UI**
-- 收到 `tool.permission_required` 时弹出行内卡片或浮层，展示工具名 + 命令/参数（危险操作高亮）。
+- 收到 `tool.permission_required` 时以**非模态、可与 teams 面板并存的堆叠式卡片**呈现（不用全屏模态 backdrop——多 agent 并发下需边看 teams 边决定先批谁，见 §3/§15/§8.4）；多个待决请求堆叠可见，需应答（非自动消失的 toast）。展示工具名 + 命令/参数（危险操作高亮）。
 - **展示发起 agent 与触发原因**（照平台真实提示还原）。真实例：
   - `Bash command · from the async-ws-pr3 agent`（← 发起 agent）
   - `git checkout main && git pull --ff-only …`（← 命令）+ `Checkout main and pull`（← 描述）
   - `Ask rule Bash(git checkout *) overrides auto mode for this command.`（← 触发原因）
 - 选项：允许一次 / 总是允许 / 编辑 / 拒绝 → 回 `permission.respond`（简单场景可退化为 Yes/No）。
 - 支持切换权限模式（default/plan/acceptEdits）。
+- 区分：**权限请求非模态**（多 agent 并发）；**提问浮层**（§8.4，仅主 agent、单个）可保持聚焦式。
+- 设计沿革：v0.10 由"模态浮层"改为非模态——E2E 暴露模态 backdrop 会挡住 teams 面板，与 §3/§15"一眼看清谁在等我"冲突。
 
 **8.3 Agent Teams 追踪（核心差异化）**
 - 右侧 teams 面板：每个 agent（含子 agent）一条 lane，含头像/名字/状态/进度。**按需唤出，非默认常驻**（有 agent 活跃时可提示/角标）。

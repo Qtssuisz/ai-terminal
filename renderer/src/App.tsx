@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { PermissionOverlay } from './PermissionOverlay'
+import { PermissionCards } from './PermissionCards'
 import { QuestionOverlay } from './QuestionOverlay'
 import { TeamsPanel } from './TeamsPanel'
 import { TerminalTabs } from './TerminalTabs'
@@ -8,7 +8,11 @@ import { useSession } from './session/useSession'
 
 /**
  * 应用外壳，PRD §2 终态：
- *   终端为底（普通命令照常跑）+ teams 面板按需唤出 + 权限/提问为模态浮层。
+ *   终端为底（普通命令照常跑）+ teams 面板按需唤出。
+ *
+ * 待用户处置分两类（PRD §8.2 v0.10 / §8.4）：
+ *   - 权限请求 → 非模态堆叠卡片，可多条并存、与 teams 并存（多 agent 并发不阻塞）；
+ *   - 提问 → 仅主 agent、单个，聚焦式浮层。
  *
  * 没有真实 CLI 之前，剧本需要有人点火 —— 故保留一个 dev-only 的 mock 触发器；
  * M1 接上 Claude Code 适配器后，会话由「终端里跑起 agent」触发，触发器随之删除。
@@ -63,23 +67,22 @@ export function App(): JSX.Element {
         {teamsOpen && <TeamsPanel state={session.state} />}
       </div>
 
-      {/* 浮层是模态的：同一时刻最多一个，权限优先于提问 —— 权限卡着某个 agent 不能动。 */}
-      {session.state.pendingPermission ? (
-        <PermissionOverlay
-          request={session.state.pendingPermission}
-          onRespond={session.respondPermission}
+      {/* 权限卡片：非模态，浮在右下角，与 teams 面板并存。 */}
+      <PermissionCards
+        requests={session.state.pendingPermissions}
+        onRespond={session.respondPermission}
+      />
+
+      {/* 提问：仍是聚焦式模态浮层（仅主 agent、单个）。 */}
+      {session.state.pendingQuestion && (
+        <QuestionOverlay
+          question={session.state.pendingQuestion}
+          askedBy={
+            session.state.lanes[session.state.pendingQuestion.agentId]?.ref.name ??
+            session.state.pendingQuestion.agentId
+          }
+          onAnswer={session.answerQuestion}
         />
-      ) : (
-        session.state.pendingQuestion && (
-          <QuestionOverlay
-            question={session.state.pendingQuestion}
-            askedBy={
-              session.state.lanes[session.state.pendingQuestion.agentId]?.ref.name ??
-              session.state.pendingQuestion.agentId
-            }
-            onAnswer={session.answerQuestion}
-          />
-        )
       )}
     </div>
   )
