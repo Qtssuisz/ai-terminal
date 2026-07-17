@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>AI Terminal</title>
+    <!--
+      渲染进程不联外网、不 eval：为 M0-4 之后进终端的不可信输出收紧攻击面。
+      connect-src 放开 ws: 是 dev 下 Vite HMR 所需；打包后渲染进程不主动外连。
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self' ws:; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

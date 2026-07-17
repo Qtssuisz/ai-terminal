@@ -1,0 +1,268 @@
+# AI Terminal — 产品需求文档 (PRD)
+
+| 项 | 内容 |
+|---|---|
+| 工作名 | AI Terminal |
+| 版本 | v0.7 |
+| 日期 | 2026-07-16 |
+| 状态 | 草案 · 待评审 |
+| PM | Claude（本会话） |
+| 负责人/开发 | Harry |
+| 目标平台 | macOS 优先，后续跨平台 |
+
+> 更新约定：本文件为唯一活文档，定期整体更新覆盖，不留历史版本。日常任务变更以"派单"下发，不修改本文档。
+
+---
+
+## 1. 背景与问题
+
+Agentic 编码 CLI（Claude Code、Codex 等）目前有两种界面形态，都有明显短板：
+
+- **纯终端（含 Ghostty 换肤）**：终端模拟器只收到"在某行某列画某字符"的字节流，拿不到语义事件。所以它只能换肤（颜色/字体/窗口），**无法**把权限请求、提问、多 agent 状态变成原生 UI。想从画好的字符里反推语义 = 屏幕抓取，脆且不可靠。
+- **IDE 插件（如 VS Code 的 Claude Code 面板）**：能渲染原生 diff/权限/plan，但它把整个会话压成**一条线性对话时间线**，子 agent 只是折叠的工具块，没有多 agent 看板、派生树、按 agent 归属的提问。官方文档也承认其后台任务可见性弱于 CLI。
+
+**机会**：Agent SDK / 结构化输出里其实带着做好这些 UI 所需的全部数据（`parent_tool_use_id` 归属、`Agent` 工具的 `subagent_type`、`agentId`、后台并行、`SendMessage` agent 间通信、`canUseTool` 权限回调、`AskUserQuestion`）。谁把这些渲染成 **teams-first** 的界面，谁就补上了现有工具最弱的一环。
+
+---
+
+## 2. 产品愿景与定位
+
+**一句话**：一个内嵌真终端的桌面应用——普通命令照常在终端里跑，一旦运行编码 agent，就以结构化模式驱动它，并渲染原生的富 UI（权限弹窗、agent teams 泳道、子 agent 提问归位、diff 审阅）。
+
+**定位**：不是"给终端换肤"，也不是"又一个线性对话面板"，而是**以多 agent 协作可视化为核心**的终端。一套 UI 通过适配器层同时支持 Claude Code 与（二期）Codex。
+
+**边界原则**：
+- 富 UI 只在"结构化模式"下渲染；交互式 TUI 一律走普通终端透传，不做屏幕抓取。
+- 不处理鉴权：只拉起用户本机**已登录**的 CLI，其登录态自理。
+
+---
+
+## 3. 目标用户与场景
+
+- **重度使用编码 agent 的开发者**：经常同时跑多个（子）agent，需要清楚"谁在做什么、谁卡住了、谁在问我"。
+- **在 Claude Code 与 Codex 间切换的人**：想要一致的操作与视觉体验，不必学两套界面。
+
+核心场景：一次任务被拆给多个并行子 agent，其中一个后台子 agent 需要用户回答一个多选问题——用户能**一眼分辨是哪个 agent 在问**，回答后该 agent 继续、其余不受阻塞。
+
+---
+
+## 4. 目标与非目标
+
+**目标（本产品要做到）**
+1. 是一个可用的真终端（内嵌 PTY，能跑任意 shell 命令）。
+2. 运行 Claude Code 时，把权限请求、提问、子 agent 状态渲染成原生 UI。
+3. **Teams-first**：多 agent 并行泳道 + 派生树 + 按 agent 归属的提问/权限。
+4. 架构上为多后端设计：归一化事件模型 + 每后端一个适配器；二期接入 Codex 只写适配器、不改 UI。
+
+**非目标（明确不做）**
+- **不实现、不嵌入、不中介任何认证**。要求用户自行用官方 `claude` CLI 完成登录（`/login`，订阅账号）；AI Terminal 仅托管并运行该二进制，登录完全由 CLI 自理。核心原则："我们是终端，不是认证代理"。
+- 不做云端/远程执行、不做团队协作服务端。
+- 不对交互式 TUI 做屏幕抓取以"猜"语义。
+- 不自研终端渲染引擎或 LLM。
+- 初版不追求跨平台与签名分发（macOS 本地开发优先）。
+
+---
+
+## 5. 核心概念与术语
+
+- **后端 (Backend)**：一个受支持的 agent CLI（`claude-code`、`codex`）。
+- **适配器 (Adapter)**：把某后端的结构化输出翻译成归一化事件、并把用户操作翻译回该后端的模块。
+- **归一化事件 (Normalized Event)**：与后端无关的内部事件，UI 只认它。
+- **会话 (Session)**：一次 agent 运行；可含主 agent 与多个子 agent。
+- **Lane（泳道）**：UI 中代表一个 agent（含子 agent）的追踪条，带状态/进度。
+
+---
+
+## 6. 架构总览
+
+三层，自下而上：
+
+**第 1 层 · 终端外壳**
+xterm.js 渲染 + node-pty 起 PTY。承载普通 shell 使用；agent 会话作为"区块"嵌入其中。参照 Wave Terminal 的 command-block 模型。
+
+**第 2 层 · 后端适配器**
+每个后端一个适配器：
+- Claude Code：优先用 **Agent SDK（TypeScript）/ `stream-json`** 驱动，`canUseTool` 回调 → 权限事件，`AskUserQuestion` → 提问事件，`parent_tool_use_id` → 归属。
+- Codex（二期）：用其 **App Server / `exec` JSON** 驱动，映射到同一套事件。
+
+**第 3 层 · 归一化事件模型 + UI**
+适配器产出归一化事件，UI（React）据此渲染。UI 不感知后端差异。
+
+数据流：`用户操作 → UI → 控制消息 → 适配器 → CLI`；`CLI → 适配器 → 归一化事件 → UI`。
+
+---
+
+## 7. 归一化事件模型（草案）
+
+后端 → UI 的事件（字段为草案，随实现细化）：
+
+| 事件 | 关键字段 | 说明 |
+|---|---|---|
+| `session.started` | `sessionId, backend, cwd, model, mainAgent(AgentRef)` | 会话开始 |
+| `agent.text` | `agentId, text, parentToolUseId?` | agent 输出文本（带归属） |
+| `agent.thinking` | `agentId, text, parentToolUseId?` | 扩展思考块 |
+| `tool.requested` | `agentId, toolUseId, name, input, parentToolUseId?` | agent 请求用某工具 |
+| `tool.permission_required` | `toolUseId, toolName, origin(AgentRef), title, command?, description?, reason?, dangerous, options[]` | 需用户授权（字段见 §8.2；非 Bash 工具 command/description 可空，与 diff.proposed 配对） |
+| `tool.result` | `toolUseId, result, isError` | 工具结果 |
+| `subagent.spawned` | `agentId, subagentType, parentToolUseId, background` | 派生子 agent |
+| `subagent.status` | `agentId, status(AgentStatus), progress?` | 子 agent 状态/进度 |
+| `subagent.finished` | `agentId, summary, isError` | 子 agent 完成/失败 |
+| `question.asked` | `questionId, agentId, question, options[], multiSelect` | 提问（带归属） |
+| `diff.proposed` | `toolUseId, path, patch` | 文件改动预览 |
+| `agent.message` | `fromAgentId, toAgentId, text` | agent 间消息（SendMessage） |
+| `context.updated` | `usedTokens, maxTokens, pct` | 上下文占用 |
+| `session.result` | `result, isError` | 会话结束 |
+
+UI → 后端的控制消息：
+
+| 消息 | 字段 |
+|---|---|
+| `permission.respond` | 判别 union：allow_once / allow_always / deny 支仅带 `toolUseId`；edit 支须带 `toolUseId + updatedInput`（类型强制） |
+| `question.answer` | `questionId, selection` |
+| `input.send` | `text` |
+| `permission.setMode` | `mode(default/plan/acceptEdits/…)` |
+| `session.interrupt` | `sessionId` |
+
+> 设计原则：**按能力超集设计，优雅降级**。某后端拿不到 `parentToolUseId` 时，归属退化为"按会话分组"而非"按 agent 精确归位"。
+>
+> v0.7 已应用（M0-2 实测收紧）：事件同时带 `agentId`（稳定，→ lane）与 `parentToolUseId`（→ 派生树），适配器负责由后者映射前者；`session.started` 增 `mainAgent`；`tool.permission_required` 展开为 §8.2 字段；`permission.respond` 拆判别 union；`AgentStatus` 含 `failed`、`subagent.finished` 增 `isError`。
+
+---
+
+## 8. 功能需求
+
+**8.1 终端外壳**
+- 内嵌真 PTY，支持任意 shell 命令、多 tab。
+- 复用已完成的 Claude 暖色主题（见 `MarkdownToPDF` 里的配色）作为默认外观。
+
+**8.2 权限请求 UI**
+- 收到 `tool.permission_required` 时弹出行内卡片或浮层，展示工具名 + 命令/参数（危险操作高亮）。
+- **展示发起 agent 与触发原因**（照平台真实提示还原）。真实例：
+  - `Bash command · from the async-ws-pr3 agent`（← 发起 agent）
+  - `git checkout main && git pull --ff-only …`（← 命令）+ `Checkout main and pull`（← 描述）
+  - `Ask rule Bash(git checkout *) overrides auto mode for this command.`（← 触发原因）
+- 选项：允许一次 / 总是允许 / 编辑 / 拒绝 → 回 `permission.respond`（简单场景可退化为 Yes/No）。
+- 支持切换权限模式（default/plan/acceptEdits）。
+
+**8.3 Agent Teams 追踪（核心差异化）**
+- 右侧 teams 面板：每个 agent（含子 agent）一条 lane，含头像/名字/状态/进度。**按需唤出，非默认常驻**（有 agent 活跃时可提示/角标）。
+- 状态（AgentStatus）：协调中 / 运行中 / 等待用户 / 完成 / 排队 / 后台 / **失败**。
+- **派生树**：展示 orchestrator → 子 agent → 孙 agent 的层级（`parentToolUseId`）。
+- **agent 间消息流**：可视化 `SendMessage`。
+
+**8.4 提问与来源归位**
+- **当前范围（已定）**：所有提问（AskUserQuestion）统一走**主 agent**。子 agent 需要用户决策时，由主 agent 代为提出——弹出多选浮层正常应答。本期不做子 agent 提问的结构化归属（受平台约束：AskUserQuestion 不支持子 agent）。
+- **子 agent 状态展示（本期重点）**：提问虽走主 agent，UI 仍在 teams 面板实时显示各子 agent 的状态 / 进度 / 输出（见 §8.3）。这是本期 teams-first 的主要价值。
+- **权限请求归位（已确认可行）**：平台的权限提示本身就标注发起 agent（真实例：`Bash command · from the async-ws-pr3 agent`）。故子 agent 的权限请求**能明确归位**；实现上只需确认该 agent 标识在所选通道（`canUseTool` context / permission-prompt-tool 载荷 / 流中 `parent_tool_use_id` 关联）的取值字段（M1 确认，见 §12）。
+- **Backlog（后续再议，先记录）**：主 agent 代问时其文本常含子 agent 名字（非结构化）；后续可尝试从主 agent 文本推断"实际是哪个子 agent 需要此决策"，做软性来源标注。本期不实现。
+
+**8.5 Diff / 审阅**
+- `diff.proposed` 以并排 diff 呈现，可接受/拒绝/改后接受。
+
+**8.6 状态与上下文**
+- 底部状态栏：模型 / git 分支 / context 占用 / 活跃 agent 数。
+
+---
+
+## 9. 里程碑与范围切分
+
+| 里程碑 | 范围 | 验收 |
+|---|---|---|
+| **M0 骨架** | Electron+xterm+node-pty 真终端；归一化事件模型类型定义；**mock 适配器**（播放录制/假的事件流） | 不接真 CLI，即能渲染 teams 泳道 + 权限弹窗 + 提问弹窗 |
+| **M1 Claude Code 适配器** | Agent SDK stream-json 驱动；`canUseTool`→权限，`AskUserQuestion`→提问，`parent_tool_use_id`→归属 | 真跑一次多子 agent 任务，权限/提问/归属正确 |
+| **M2 Teams-first UI** | 派生树、并行 lane、SendMessage 消息流、后台子 agent 提问归位 | 多 agent 场景下可分辨"谁在做/谁在问" |
+| **M3 审阅与外观** | diff 审阅、上下文/状态栏、暖色主题接入 | diff 可接受/拒绝；状态栏实时 |
+| **M4 Codex 适配器** | App Server / `exec` JSON → 同一事件模型；后端切换 | 同一 UI 跑通 Codex，事件映射正确 |
+
+**M0 优先**：先用假数据把 UI 跑出来，零鉴权、零真实依赖，最快看到效果并锁定事件模型。
+
+---
+
+## 10. 技术栈
+
+- 外壳：Electron + TypeScript
+- 终端：xterm.js + node-pty
+- UI：React
+- Claude Code 适配器：`@anthropic-ai/claude-agent-sdk`
+- Codex 适配器（二期）：Codex App Server / `codex exec` JSON
+
+选型理由：全程 TS 便于直接复用 Agent SDK；与 Wave Terminal / opcode / Vibe Kanban 等参照项目栈一致，便于借鉴。
+
+**已决 · Electron（而非 Tauri）**：产品价值在于与 Agent SDK（TS）+ node-pty 的进程内深度实时集成；Electron 自带 Node，二者可在主进程原地运行，无需跨语言 IPC。Tauri 的小包体优势对自用工具无意义，其 Rust 后端反而迫使 SDK 走 sidecar、node-pty 换 Rust PTY，得不偿失。
+
+**已决（v0.4 修订）· 两条可行路径，M1 前用一次 auth spike 定夺；适配器接口对两者一致**
+
+已验证的交互机制：
+- **SDK 路径**：`canUseTool` 回调**同时**处理权限审批与 AskUserQuestion（返回 allow / deny / 改输入 / 记住规则），最省事，需 streaming 输入模式。ToS 将 SDK 认证定位为 API key；订阅登录用于分发属灰区，个人自用大概率可用（非 bare 二进制读 keychain）。
+- **Raw CLI 路径**：`--input-format stream-json --output-format stream-json` 维持长会话多轮输入；交互式权限用 `--permission-prompt-tool <mcp>`——自托管一个 MCP 权限工具，Claude 每次权限决策调它、返回准否（启动等其连接 ≤ `MCP_TIMEOUT` 30s）。**订阅登录有保障**（非 bare 读 OAuth/keychain），姿态最干净。代价：多一个本地 MCP 权限服务；且 **AskUserQuestion 在 raw CLI 下的应答路径不如 SDK 清晰**。
+
+**决策规则**：M1 先做 auth spike——验证 SDK `query()` 在**不设 `ANTHROPIC_API_KEY`** 时能否用订阅登录跑通。能 → M1 用 SDK（快、canUseTool 齐全）；被迫要 API key → 用 Raw CLI + permission-prompt-tool。两条路对上层暴露同一套归一化事件与控制消息。
+
+**注意**：`--bare` 跳过 OAuth 且未来可能成为 `-p` 默认；必须显式走非 bare 以保住订阅登录。
+
+---
+
+## 11. 后端适配对照
+
+| 归一化事件/能力 | Claude Code | Codex |
+|---|---|---|
+| 驱动方式 | spawn 已安装 claude（stream-json，非 bare） | spawn 已安装 codex（exec / app-server JSON） |
+| 权限 | `canUseTool` 回调 | approval modes / hooks |
+| 提问 | `AskUserQuestion` 工具 | 待确认其等价事件 |
+| 子 agent 归属 | `parent_tool_use_id` | **需确认**是否带父 id，否则降级 |
+| agent 间消息 | `SendMessage` | 待确认 |
+| 鉴权 | 已登录 claude 自理（非 bare 读 OAuth/keychain，订阅登录） | 已登录 codex 自理 |
+| 权限（交互） | SDK `canUseTool`；或 raw CLI `--permission-prompt-tool`（自托管 MCP 权限工具）。**平台提示含发起 agent 标注** | approval modes / hooks |
+| 提问（AskUserQuestion） | 支持，但**仅主 agent**（子 agent 不可用）；SDK 经 `canUseTool` 应答 | 待确认 |
+
+> M4 前必须先核对 Codex App Server / exec 的事件 schema，确认归属与提问的可得性。
+
+---
+
+## 12. 风险与对策
+
+| 风险 | 对策 |
+|---|---|
+| 两家 CLI 高速迭代，事件格式变动 | 变动收敛在适配器层；UI 与事件模型稳定 |
+| Codex 结构化事件丰富度不及 Claude Code | 事件模型按超集设计，缺字段优雅降级 |
+| "普通终端命令" 与 "agent 会话区块" 两态并存造成 UX 混乱 | M0 就设计好两态的视觉区隔与切换 |
+| SDK 权限回调被 allow 规则/mode 短路，钩子收不到 | 参照权限评估顺序，必要处用 PreToolUse hook 兜底 |
+| 依赖已停止维护的参照项目（Vibe Kanban） | 仅作学习/借鉴，不直接依赖其持续维护 |
+| 订阅登录：个人自用清晰，但第三方分发"提供订阅登录"受 ToS 限制 | 采取"仅托管用户自有 CLI、不中介登录"姿态；大规模分发前与 Anthropic 确认，或改用 API key |
+| 交互权限：SDK canUseTool 最省事但订阅登录属灰区；raw CLI 保登录但需自托管 MCP 权限工具 | M1 auth spike 定夺（见 §10）；适配器接口对两路一致 |
+| **AskUserQuestion 不支持子 agent**（已验证）：多选提问只能来自主 agent | 提问归位仅对主 agent；子 agent 只归位权限/状态/输出，§8.4 已据此收敛 |
+| 子 agent 权限请求归属：平台已在提示中标注发起 agent（真实例已证），仅需确认程序取值字段 | M1 确认取值通道（`canUseTool` context / permission-prompt-tool 载荷 / `parent_tool_use_id` 关联）；能力本身已确认可行 |
+| `--bare` 未来可能成 `-p` 默认，会跳过 OAuth 强制 API key | 显式以非 bare 运行；启动自检认证方式 |
+| VSCode/Cursor 集成终端泄漏 `ELECTRON_RUN_AS_NODE=1`，令 electron 退化纯 Node、`require('electron')` 无 app | dev/start 脚本前置 `env -u ELECTRON_RUN_AS_NODE`（仅作用该进程）；跨平台写法 M1 补 |
+
+---
+
+## 13. 开源参照
+
+- **Wave Terminal**（终端 + 应用区块外壳）— Apache-2.0
+- **Vibe Kanban**（多 agent + 多后端编排；已转社区维护）— Apache-2.0
+- **AgentAPI**（归一化事件模型形状；注意其为屏幕解析，实现改走 SDK）
+- **opcode / claudecodeui**（权限/diff/会话面板参照）
+- 官方 **claude-agent-sdk demos** / Codex SDK（干净的结构化驱动路径）
+
+---
+
+## 14. 决策记录（已确认）
+
+1. **工作名**：沿用 **AI Terminal**。
+2. **技术栈**：Electron + TypeScript + React + xterm.js + node-pty（Electron 而非 Tauri，理由见 §10）。
+3. **平台**：首版仅 macOS，可接受。
+4. **Claude Code 适配**：两条路径（SDK `canUseTool` / raw CLI + `--permission-prompt-tool`），M1 前用 auth spike 定夺（详见 §10）；适配器接口对两者一致，均以非 bare 运行以保订阅登录。
+5. **Teams 面板**：**按需唤出**，非默认常驻。
+
+6. **提问范围（本期）**：全部提问走主 agent；**子 agent 状态在 UI 实时展示为本期重点**；"从主 agent 文本推断子 agent 来源"列入 backlog，本期不做。
+
+待办（非阻塞）：M4 前核对 Codex App Server / `exec` 事件 schema，确认子 agent 父 id 与提问事件的可得性，回填 §11。
+
+---
+
+## 15. 成功指标
+
+- M0：假数据下，三类 UI（权限/提问/teams）可完整渲染与交互。
+- M1：真实多子 agent 任务中，权限/提问/归属零错配。
+- 体验目标：多 agent 并行时，用户能在 3 秒内判断"谁在做什么、谁在等我"。

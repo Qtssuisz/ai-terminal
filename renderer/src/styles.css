@@ -1,0 +1,100 @@
+/*
+ * M0-1 的最小外观：只够看清空壳与 IPC 自检。
+ * 正式的 Claude 暖色主题在 M0-4 接入（取 MarkdownToPDF 的配色），届时替换这里的字面量。
+ */
+:root {
+  --bg: #1c1917;
+  --fg: #e7e5e4;
+  --muted: #a8a29e;
+  --accent: #d97757;
+  --border: #292524;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+  font-size: 13px;
+  /* 标题栏 hiddenInset：整条顶栏可拖拽窗口。 */
+  -webkit-user-select: none;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.titlebar {
+  height: 38px;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.title {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.hint {
+  color: var(--muted);
+  margin: 0;
+  max-width: 46ch;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.ping-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  -webkit-app-region: no-drag;
+}
+
+button {
+  font: inherit;
+  color: var(--bg);
+  background: var(--accent);
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ping-status {
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  -webkit-user-select: text;
+}
+
+.ping-status[data-state='error'] {
+  color: #e07a5f;
+}

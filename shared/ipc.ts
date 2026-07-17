@@ -1,0 +1,40 @@
+/**
+ * 主 ↔ 渲染 的 IPC 契约。
+ * 渲染进程不直接碰 ipcRenderer —— 只用 preload 经 contextBridge 暴露的 `window.api`。
+ */
+
+import type { ControlMessage } from './control'
+import type { NormalizedEvent } from './events'
+
+/** IPC 通道名；两侧都从这里取，避免字符串手写漂移。 */
+export const IPC = {
+  /** invoke/handle：连通性自检（M0-1）。 */
+  ping: 'app:ping',
+  /** main → renderer 单向推送：一条归一化事件（M0-3 起由适配器喂）。 */
+  sessionEvent: 'session:event',
+  /** renderer → main 单向发送：一条控制消息（M0-3 起由适配器消费）。 */
+  sessionControl: 'session:control'
+} as const
+
+/** ping 的应答载荷。 */
+export interface PongPayload {
+  /** 固定为 `pong`。 */
+  reply: 'pong'
+  /** 主进程收到时刻（epoch ms）；用来算往返耗时。 */
+  at: number
+  /** 主进程的 Electron / Node / Chrome 版本，顺带验证 preload 桥通了。 */
+  versions: { electron: string; node: string; chrome: string }
+}
+
+/**
+ * preload 经 contextBridge 暴露给渲染进程的 API 面。
+ * 渲染进程侧的 `window.api` 类型由 renderer/src/env.d.ts 绑定到这里。
+ */
+export interface RendererApi {
+  /** 往返自检：发一次 ping，拿主进程的 pong。 */
+  ping(): Promise<PongPayload>
+  /** 订阅归一化事件；返回退订函数。 */
+  onSessionEvent(listener: (event: NormalizedEvent) => void): () => void
+  /** 发一条控制消息给后端适配器。 */
+  sendControl(message: ControlMessage): void
+}
