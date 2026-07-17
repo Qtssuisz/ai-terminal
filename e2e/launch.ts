@@ -1,5 +1,8 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 
+// 流式/真后端测试要等稳定态，别等中间态 —— 用这些护栏（见 helpers.ts 的教训注释）。
+export { waitForStable, waitForTurns } from './helpers'
+
 /**
  * 启动被测应用。
  * 跑的是 `npm run build:e2e` 产出的非生产构建 —— 那份里 mock 剧本触发器还在
