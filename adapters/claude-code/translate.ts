@@ -117,7 +117,7 @@ export class ClaudeStreamTranslator {
     return { origin, parentToolUseId }
   }
 
-  /** 收尾：会话终态。适配器在 query 迭代结束时调一次（背景子 agent 令 result 出现多次，故不在流里逐条发）。 */
+  /** 会话真结束（用户 stop / 关流后 query 迭代结束）时，适配器调一次 → session.result 终态。 */
   sessionResult(): EventDraft | undefined {
     if (!this.lastResult) return undefined
     return {
@@ -128,7 +128,13 @@ export class ClaudeStreamTranslator {
     } as EventDraft
   }
 
+  /** 适配器在调 q.interrupt() 时置位；下一条 result（= 被中断轮）的 turn.completed 标 interrupted。 */
+  markInterrupt(): void {
+    this.interruptPending = true
+  }
+
   private currentSessionId: string | undefined
+  private interruptPending = false
 
   /** 翻译一条 SDK 消息为零或多条归一化事件草稿。 */
   translate(msg: SdkMessage): EventDraft[] {
@@ -287,10 +293,17 @@ export class ClaudeStreamTranslator {
   }
 
   private translateResult(msg: SdkResultMessage): EventDraft[] {
-    this.lastResult = { text: msg.result, isError: msg.is_error }
-    const usage = msg.usage
-    const context = this.contextFrom(usage)
-    return context ? [context] : []
+    // 长驻流式下每轮一个 result → turn.completed（本轮完成，非会话终态，M2-0 定案）。
+    // text 兜 ''：中断/错误轮的 msg.result 可能为 undefined（M2-1 真跑实测），下游 text 必为 string。
+    const text = msg.result ?? ''
+    this.lastResult = { text, isError: msg.is_error }
+    const events: EventDraft[] = []
+    const context = this.contextFrom(msg.usage)
+    if (context) events.push(context)
+    const interrupted = this.interruptPending
+    this.interruptPending = false
+    events.push({ type: 'turn.completed', text, isError: msg.is_error, interrupted } as EventDraft)
+    return events
   }
 
   private contextFrom(usage: SdkUsage | undefined): EventDraft | undefined {

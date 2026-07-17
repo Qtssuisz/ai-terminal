@@ -178,6 +178,27 @@ describe('ClaudeStreamTranslator · 合成消息（fixture 未覆盖的映射）
     expect(spawned.subagentType).toBe('grandchild')
   })
 
+  it('result 消息 → turn.completed（非 session.result）；markInterrupt 后标 interrupted', () => {
+    const t = new ClaudeStreamTranslator()
+    t.translate(init)
+    // 普通一轮
+    const out1 = t.translate({ type: 'result', subtype: 'success', is_error: false, result: '轮1', usage: { output_tokens: 2 } } as SdkMessage)
+    const tc1 = out1.find((e) => (e as { type: string }).type === 'turn.completed') as Extract<NormalizedEvent, { type: 'turn.completed' }>
+    expect(tc1).toMatchObject({ type: 'turn.completed', text: '轮1', isError: false, interrupted: false })
+    // 该轮不产 session.result（终态另由 sessionResult() 在会话结束时发）
+    expect(out1.some((e) => (e as { type: string }).type === 'session.result')).toBe(false)
+
+    // 中断轮：markInterrupt 后，下一条 result 的 turn.completed 标 interrupted
+    t.markInterrupt()
+    const out2 = t.translate({ type: 'result', subtype: 'error_during_execution', is_error: true, result: '', usage: {} } as SdkMessage)
+    const tc2 = out2.find((e) => (e as { type: string }).type === 'turn.completed') as Extract<NormalizedEvent, { type: 'turn.completed' }>
+    expect(tc2.interrupted).toBe(true)
+
+    // sessionResult() → 会话终态
+    const done = t.sessionResult() as Extract<NormalizedEvent, { type: 'session.result' }>
+    expect(done.type).toBe('session.result')
+  })
+
   it('SendMessage 工具 → agent.message', () => {
     const t = new ClaudeStreamTranslator()
     t.translate(init)

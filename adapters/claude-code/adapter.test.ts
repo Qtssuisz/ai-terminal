@@ -220,6 +220,108 @@ describe('ClaudeCodeAdapter · 生命周期', () => {
 })
 
 /** 让微任务/宏任务队列排空。 */
+describe('ClaudeCodeAdapter · 长驻流式多轮（M2-1）', () => {
+  interface Spy {
+    interruptCalls: number
+    setModeCalls: string[]
+  }
+
+  /** mock query：消费输入流，每喂一条 → 一个 assistant + 一个 result（模拟一轮）。带 interrupt/setPermissionMode。 */
+  function multiTurnQuery(spy: Spy): QueryFn {
+    return ({ prompt }) => {
+      const gen = (async function* () {
+        yield { type: 'system', subtype: 'init', session_id: 's', cwd: '/tmp', model: 'claude-opus-4-8' } as SdkMessage
+        for await (const user of prompt) {
+          const text = (user as { message: { content: string } }).message.content
+          yield {
+            type: 'assistant',
+            parent_tool_use_id: null,
+            message: { role: 'assistant', content: [{ type: 'text', text: `回应:${text}` }] }
+          } as SdkMessage
+          yield {
+            type: 'result',
+            subtype: 'success',
+            is_error: false,
+            result: `轮结果:${text}`,
+            usage: { output_tokens: 3 }
+          } as SdkMessage
+        }
+      })()
+      return Object.assign(gen, {
+        interrupt: async () => {
+          spy.interruptCalls++
+          return {}
+        },
+        setPermissionMode: async (m: string) => {
+          spy.setModeCalls.push(m)
+        }
+      })
+    }
+  }
+
+  it('每轮 result → turn.completed（非终态）；input.send 喂下一轮；stop 后一次 session.result', async () => {
+    const spy: Spy = { interruptCalls: 0, setModeCalls: [] }
+    const adapter = new ClaudeCodeAdapter({ prompt: '第一轮', query: multiTurnQuery(spy), now: () => 0 })
+    const events = collect(adapter)
+    adapter.start()
+    await tick(10)
+
+    // 第一轮完成
+    let turns = events.filter((e) => e.type === 'turn.completed') as Array<Extract<NormalizedEvent, { type: 'turn.completed' }>>
+    expect(turns).toHaveLength(1)
+    expect(turns[0]?.text).toBe('轮结果:第一轮')
+    expect(turns[0]?.interrupted).toBe(false)
+    // 会话未终态：还没有 session.result
+    expect(events.some((e) => e.type === 'session.result')).toBe(false)
+
+    // 喂第二轮
+    adapter.send({ type: 'input.send', text: '第二轮' })
+    await tick(10)
+    turns = events.filter((e) => e.type === 'turn.completed') as Array<Extract<NormalizedEvent, { type: 'turn.completed' }>>
+    expect(turns).toHaveLength(2)
+    expect(turns[1]?.text).toBe('轮结果:第二轮')
+
+    // stop → 会话终态 session.result 发一次（stop 前、清 listeners 前）
+    adapter.stop()
+    await tick(10)
+    const done = events.filter((e) => e.type === 'session.result')
+    expect(done).toHaveLength(1)
+  })
+
+  it('session.interrupt → q.interrupt() 且下一轮 turn.completed 标 interrupted（非 stop）', async () => {
+    const spy: Spy = { interruptCalls: 0, setModeCalls: [] }
+    const adapter = new ClaudeCodeAdapter({ prompt: '长轮', query: multiTurnQuery(spy), now: () => 0 })
+    const events = collect(adapter)
+    adapter.start()
+    await tick(10) // 第一轮完成（interrupted:false）
+
+    // 中断：不 stop，会话存活
+    adapter.send({ type: 'session.interrupt', sessionId: 's' })
+    expect(spy.interruptCalls).toBe(1)
+
+    // 喂下一轮 → 其 turn.completed 应标 interrupted（markInterrupt 置位）
+    adapter.send({ type: 'input.send', text: '被中断轮' })
+    await tick(10)
+    const turns = events.filter((e) => e.type === 'turn.completed') as Array<Extract<NormalizedEvent, { type: 'turn.completed' }>>
+    const last = turns[turns.length - 1]
+    expect(last?.interrupted).toBe(true)
+
+    adapter.stop()
+  })
+
+  it('permission.setMode → q.setPermissionMode 真调用（不再 no-op）', async () => {
+    const spy: Spy = { interruptCalls: 0, setModeCalls: [] }
+    const adapter = new ClaudeCodeAdapter({ prompt: 'x', query: multiTurnQuery(spy), now: () => 0 })
+    collect(adapter)
+    adapter.start()
+    await tick(10)
+    adapter.send({ type: 'permission.setMode', mode: 'acceptEdits' })
+    await tick(5)
+    expect(spy.setModeCalls).toEqual(['acceptEdits'])
+    adapter.stop()
+  })
+})
+
 function tick(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
 }
