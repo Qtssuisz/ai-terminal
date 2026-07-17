@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.15 |
+| 版本 | v0.16 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -179,13 +179,13 @@ UI → 后端的控制消息：
 
 | 里程碑 | 范围 | 验收 |
 |---|---|---|
-| **M0 骨架** | Electron+xterm+node-pty 真终端；归一化事件模型类型定义；**mock 适配器**（播放录制/假的事件流） | 不接真 CLI，即能渲染 teams 泳道 + 权限弹窗 + 提问弹窗 |
-| **M1 Claude Code 适配器** | Agent SDK stream-json 驱动；`canUseTool`→权限，`AskUserQuestion`→提问，`parent_tool_use_id`→归属 | 真跑一次多子 agent 任务，权限/提问/归属正确 |
-| **M2 Teams-first UI** | 派生树、并行 lane、SendMessage 消息流、后台子 agent 提问归位 | 多 agent 场景下可分辨"谁在做/谁在问" |
-| **M3 审阅与外观** | diff 审阅、上下文/状态栏、暖色主题接入 | diff 可接受/拒绝；状态栏实时 |
+| **M0 骨架** | 真终端 + 归一化事件模型 + mock 适配器 + 三类 UI | ✅ 完成（v0.10，commit 687d9fc） |
+| **M1 Claude Code 适配器** | Agent SDK 驱动；权限/提问/归属；含 teams-first 可视化（派生树/lane/归属） | ✅ 完成（真跑多子 agent 验穿，§8.4 归属钉死；原"M2 Teams-first UI"已并入此处） |
+| **M2 多轮对话会话** | M2-0 spike（SDK 多轮语义 + 定架构：每轮单发+resume vs 长驻流式）→ M2-1 会话/进程改造 → M2-2 UI 多轮（输入框/历史/`session.result` 语义） | 真跑多轮对话；续接/中断正确；地基决策落 §6 |
+| **M3 审阅与外观** | §8.5 diff 审阅、SendMessage 真数据验证、thinking 展示、状态栏 | diff 可接受/拒绝；SendMessage 真数据下正确 |
 | **M4 Codex 适配器** | App Server / `exec` JSON → 同一事件模型；后端切换 | 同一 UI 跑通 Codex，事件映射正确 |
 
-**M0 优先**：先用假数据把 UI 跑出来，零鉴权、零真实依赖，最快看到效果并锁定事件模型。
+**当前阶段**：M2 起步，先做 **M2-0 多轮 spike**——真跑摸清 SDK 多轮语义再定架构（沿用 M1-1/M1-2 的 spike-先行、真跑当裁判）。
 
 ---
 
