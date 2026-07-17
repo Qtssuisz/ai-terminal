@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.17 |
+| 版本 | v0.18 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -115,7 +115,8 @@ IPC 契约通道（shared 层）：`session:start`（渲染进程订阅完再请
 | `diff.proposed` | `toolUseId, path, patch` | 文件改动预览 |
 | `agent.message` | `fromAgentId, toAgentId, text` | agent 间消息（SendMessage） |
 | `context.updated` | `usedTokens, maxTokens, pct` | 上下文占用 |
-| `session.result` | `result, isError` | 会话结束 |
+| `turn.completed` | `text, isError, interrupted` | 本轮完成（多轮；`interrupted` 分离中断与失败） |
+| `session.result` | `result, isError` | 会话结束（仅真结束一次） |
 
 UI → 后端的控制消息：
 
@@ -133,7 +134,9 @@ UI → 后端的控制消息：
 >
 > v0.13（M1-3 实测）：`session.result` 为终态、迭代结束只发一次（真实流中背景子 agent 各产一条 `result`，中间的仅更 `context.updated`）；`subagent.spawned.agentId` = 派生它的 `Agent` tool_use id。
 >
-> v0.17（M2-0 定案 · 多轮）：`session.result` 语义由"会话终态"改为**本轮完成**（多轮下每轮一个 result；M1 单发语境下它恰为终态，故 v0.13 在该语境仍成立）。"本轮完成 vs 会话结束"的表达（新增 `turn.completed` 事件，或给 result 加 `final?` 标记）留 M2-1 按 UI 用法定。中断：`query.interrupt()` 中断当前轮、会话存活，被中断轮产出 `is_error:true` 的 result——**UI 必须区分"用户中断"与"真错误"，不都标红**。
+> v0.17（M2-0 · 多轮）：SDK 的 `result` 消息为**每轮一个**（M1 单发下恰=会话终态，v0.13 在该语境仍成立）。
+>
+> v0.18（M2-1 定案）：规范化层——**独立 `turn.completed { text, isError, interrupted }` 事件**表达本轮完成（选此而非 `result.final?` 标记：标记漏查即静默把中途轮当会话结束）；`session.result` 仅会话真结束发一次（stop/关流，`resulted` 守卫防重）。`interrupted` 分离"用户中断"与"失败"（中断轮 `isError` 亦真）；中断/错误轮 SDK `result` 为 `undefined`（非空串）→ `text` 默认 `''`。控制消息：`session.interrupt`→`q.interrupt()`（会话存活）、`permission.setMode`→`q.setPermissionMode()`（真生效）。
 
 ---
 
