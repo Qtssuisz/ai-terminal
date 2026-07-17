@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.7 |
+| 版本 | v0.8 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -90,6 +90,8 @@ xterm.js 渲染 + node-pty 起 PTY。承载普通 shell 使用；agent 会话作
 
 数据流：`用户操作 → UI → 控制消息 → 适配器 → CLI`；`CLI → 适配器 → 归一化事件 → UI`。
 
+IPC 契约通道（shared 层）：`session:start`（渲染进程订阅完再请求开跑，避免开场事件丢失）、`session:event`（后端→UI 事件）、`session:control`（UI→后端控制消息）。契约模块 `shared/ipc.ts`、`shared/terminal.ts`、`shared/theme.ts`（主题单一真相），统一从 `@shared` 单入口导出。
+
 ---
 
 ## 7. 归一化事件模型（草案）
@@ -133,7 +135,8 @@ UI → 后端的控制消息：
 
 **8.1 终端外壳**
 - 内嵌真 PTY，支持任意 shell 命令、多 tab。
-- 复用已完成的 Claude 暖色主题（见 `MarkdownToPDF` 里的配色）作为默认外观。
+- 复用 Claude 暖色主题（`shared/theme.ts` 为单一真相，取自 `MarkdownToPDF/ghostty-config`，含 ANSI 16 色）。
+- **NFR（M0-4 落实）**：xterm scrollback 上限 10 万行（xterm 逐行预分配内存，勿照搬 ghostty 的 1e8）；PTY 操作校验窗口归属（terminal id 为渲染进程不可信输入，禁跨窗口操作，有专测）；向子进程剔除 `ELECTRON_*` 环境变量。
 
 **8.2 权限请求 UI**
 - 收到 `tool.permission_required` 时弹出行内卡片或浮层，展示工具名 + 命令/参数（危险操作高亮）。
