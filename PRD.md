@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.8 |
+| 版本 | v0.9 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -136,7 +136,7 @@ UI → 后端的控制消息：
 **8.1 终端外壳**
 - 内嵌真 PTY，支持任意 shell 命令、多 tab。
 - 复用 Claude 暖色主题（`shared/theme.ts` 为单一真相，取自 `MarkdownToPDF/ghostty-config`，含 ANSI 16 色）。
-- **NFR（M0-4 落实）**：xterm scrollback 上限 10 万行（xterm 逐行预分配内存，勿照搬 ghostty 的 1e8）；PTY 操作校验窗口归属（terminal id 为渲染进程不可信输入，禁跨窗口操作，有专测）；向子进程剔除 `ELECTRON_*` 环境变量。
+- **NFR（M0-4 落实）**：xterm scrollback 上限 10 万行（xterm 逐行预分配内存，勿照搬 ghostty 的 1e8）；PTY 操作校验窗口归属（terminal id 为渲染进程不可信输入，禁跨窗口操作，有专测）；向子进程剔除 `ELECTRON_*` 环境变量；xterm 保持 DOM 渲染器（不启用 canvas/webgl），使 `.xterm-rows` 保留真实文本以便 E2E 断言，勿为性能擅自切换。
 
 **8.2 权限请求 UI**
 - 收到 `tool.permission_required` 时弹出行内卡片或浮层，展示工具名 + 命令/参数（危险操作高亮）。
@@ -188,6 +188,7 @@ UI → 后端的控制消息：
 - UI：React
 - Claude Code 适配器：`@anthropic-ai/claude-agent-sdk`
 - Codex 适配器（二期）：Codex App Server / `codex exec` JSON
+- E2E 测试：Playwright（Electron/CDP，驱动真实 DOM，无需辅助功能权限，可无头/CI）；computer-use 手点为兜底
 
 选型理由：全程 TS 便于直接复用 Agent SDK；与 Wave Terminal / opcode / Vibe Kanban 等参照项目栈一致，便于借鉴。
 
