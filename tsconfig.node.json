@@ -21,5 +21,11 @@
       "@adapters/*": ["adapters/*"]
     }
   },
-  "include": ["main/**/*", "shared/**/*", "adapters/**/*", "electron.vite.config.ts"]
+  "include": [
+    "main/**/*",
+    "shared/**/*",
+    "adapters/**/*",
+    "electron.vite.config.ts",
+    "vitest.config.ts"
+  ]
 }

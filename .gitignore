@@ -4,3 +4,5 @@ dist/
 .DS_Store
 *.log
 *.tsbuildinfo
+# reviewpack 生成物，随时可重跑
+.review/

@@ -1,13 +1,16 @@
 /*
- * M0-1 的最小外观：只够看清空壳与 IPC 自检。
- * 正式的 Claude 暖色主题在 M0-4 接入（取 MarkdownToPDF 的配色），届时替换这里的字面量。
+ * M0-3 的临时外观：只够看清事件流与应答控件。
+ * 正式的 Claude 暖色主题在 M0-4 接入（取 MarkdownToPDF 的配色），
+ * teams / 权限 / 提问的真实视觉在 M0-5 落 —— 届时本文件基本重写。
  */
 :root {
   --bg: #1c1917;
+  --panel: #211e1c;
   --fg: #e7e5e4;
   --muted: #a8a29e;
   --accent: #d97757;
   --border: #292524;
+  --danger: #e07a5f;
   color-scheme: dark;
 }
 
@@ -21,7 +24,6 @@ body {
   color: var(--fg);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
   font-size: 13px;
-  /* 标题栏 hiddenInset：整条顶栏可拖拽窗口。 */
   -webkit-user-select: none;
 }
 
@@ -39,62 +41,150 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   color: var(--muted);
   font-size: 12px;
 }
 
-.body {
+.ping-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.console {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
 }
 
-.title {
-  font-size: 20px;
-  font-weight: 600;
-  margin: 0;
-}
-
-.hint {
-  color: var(--muted);
-  margin: 0;
-  max-width: 46ch;
-  text-align: center;
-  line-height: 1.6;
-}
-
-.ping-row {
+.console-head {
+  flex: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  -webkit-app-region: no-drag;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  -webkit-user-select: text;
+}
+
+.log-row {
+  display: flex;
+  gap: 10px;
+  padding: 2px 0;
+  align-items: baseline;
+}
+
+.log-type {
+  flex: none;
+  width: 190px;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.log-text {
+  color: var(--fg);
+  opacity: 0.85;
+  word-break: break-word;
+}
+
+.prompts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 14px 14px;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card-title {
+  font-weight: 600;
+}
+
+.from {
+  color: var(--accent);
+  font-weight: 400;
+}
+
+.cmd {
+  margin: 0;
+  padding: 8px 10px;
+  background: #17140f;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow-x: auto;
+  -webkit-user-select: text;
+}
+
+.desc {
+  color: var(--fg);
+}
+
+.reason {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.options-column {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.option-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.option-row em {
+  color: var(--muted);
+  font-style: normal;
 }
 
 button {
   font: inherit;
+  font-size: 12px;
   color: var(--bg);
   background: var(--accent);
   border: 0;
   border-radius: 6px;
-  padding: 6px 14px;
+  padding: 5px 12px;
   cursor: pointer;
+  -webkit-app-region: no-drag;
 }
 
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.ping-status {
-  color: var(--muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  -webkit-user-select: text;
-}
-
-.ping-status[data-state='error'] {
-  color: #e07a5f;
+button:hover {
+  opacity: 0.9;
 }
