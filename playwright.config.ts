@@ -2,6 +2,8 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: './e2e',
+  // 跑前必 build：裸 `npx playwright test` 也走它，杜绝陈旧 out/ 包溜进验证（M1-5 教训）。
+  globalSetup: './e2e/global-setup.ts',
   // Electron 应用是单实例的，并行跑会互相抢窗口焦点。
   workers: 1,
   fullyParallel: false,
