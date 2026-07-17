@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.11 |
+| 版本 | v0.12 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -82,7 +82,7 @@ xterm.js 渲染 + node-pty 起 PTY。承载普通 shell 使用；agent 会话作
 
 **第 2 层 · 后端适配器**
 每个后端一个适配器：
-- Claude Code：优先用 **Agent SDK（TypeScript）/ `stream-json`** 驱动，`canUseTool` 回调 → 权限事件，`AskUserQuestion` → 提问事件，`parent_tool_use_id` → 归属。
+- Claude Code：**Agent SDK（TS）`query()`** 驱动。**铁律：消息流为主数据源**（管归属与可见性——`parent_tool_use_id` 关联子 agent）；`canUseTool` 仅当权限决策通道（会被"安全工具自动放行"短路，Task/Bash echo 不触发，故不可作可见性来源）。`AskUserQuestion` 经 `canUseTool` → 提问事件（仅主 agent）。
 - Codex（二期）：用其 **App Server / `exec` JSON** 驱动，映射到同一套事件。
 
 **第 3 层 · 归一化事件模型 + UI**
@@ -146,6 +146,7 @@ UI → 后端的控制消息：
   - `Ask rule Bash(git checkout *) overrides auto mode for this command.`（← 触发原因）
 - 选项：允许一次 / 总是允许 / 编辑 / 拒绝 → 回 `permission.respond`（简单场景可退化为 Yes/No）。
 - 支持切换权限模式（default/plan/acceptEdits）。
+- 数据来源（M1-2 实测）：权限事件字段直接来自 `canUseTool` 的 opts——`title`→title、`decisionReason`→reason、`blockedPath`/危险判定→dangerous；发起 agent 由归位链得出（§8.4）。
 - 区分：**权限请求非模态**（多 agent 并发）；**提问浮层**（§8.4，仅主 agent、单个）可保持聚焦式。
 - 设计沿革：v0.10 由"模态浮层"改为非模态——E2E 暴露模态 backdrop 会挡住 teams 面板，与 §3/§15"一眼看清谁在等我"冲突。
 
@@ -158,7 +159,7 @@ UI → 后端的控制消息：
 **8.4 提问与来源归位**
 - **当前范围（已定）**：所有提问（AskUserQuestion）统一走**主 agent**。子 agent 需要用户决策时，由主 agent 代为提出——弹出多选浮层正常应答。本期不做子 agent 提问的结构化归属（受平台约束：AskUserQuestion 不支持子 agent）。
 - **子 agent 状态展示（本期重点）**：提问虽走主 agent，UI 仍在 teams 面板实时显示各子 agent 的状态 / 进度 / 输出（见 §8.3）。这是本期 teams-first 的主要价值。
-- **权限请求归位（已确认可行，机制已定向）**：平台 TUI 已标注发起 agent（真实例：`Bash command · from the async-ws-pr3 agent`）。M1-1 文档确认：SDK `canUseTool` 回调**不携带**发起子 agent 标识——归位走**流中 `parent_tool_use_id` 关联 `subagent.spawned`**，而非回调直取。具体取值字段与关联时机由 M1-2 真跑多子 agent 钉死；拿不到降级为按会话分组（§7）。
+- **权限请求归位（M1-2 已钉死）**：归位链——`canUseTool` 的 `toolUseID` → 流中该 tool_use 消息 → 其 `parent_tool_use_id` = 派生该子 agent 的 `Agent` tool_use 的 id → 该 tool_use 的 `input.subagent_type` 即子 agent 名。`tool_result` 亦带 `parent_tool_use_id`，归属贯穿子 agent 整段上下文。并发（各自 parent 不串扰）与时机（tool_use 早于权限回调到达、无需等待）均已实测。回调另带未声明的 `agentID`（不透明实例 id，需查找表）作旁证，主路径不依赖它。后台/嵌套为同一 `parent_tool_use_id` 递归，M1-3 真实多层任务确认。拿不到降级为按会话分组（§7）。
 - **Backlog（后续再议，先记录）**：主 agent 代问时其文本常含子 agent 名字（非结构化）；后续可尝试从主 agent 文本推断"实际是哪个子 agent 需要此决策"，做软性来源标注。本期不实现。
 
 **8.5 Diff / 审阅**
@@ -217,10 +218,10 @@ UI → 后端的控制消息：
 | 驱动方式 | Agent SDK `query()`（非 bare，订阅登录；M1-1 实测 `apiKeySource:none`） | spawn 已安装 codex（exec / app-server JSON） |
 | 权限 | `canUseTool` 回调 | approval modes / hooks |
 | 提问 | `AskUserQuestion` 工具 | 待确认其等价事件 |
-| 子 agent 归属 | canUseTool 回调**不带**发起 agent；用流中 `parent_tool_use_id` 关联 `subagent.spawned`（M1-2 钉死字段/时机）；拿不到降级为按会话分组 | **需确认**是否带父 id，否则降级 |
+| 子 agent 归属 | 已钉死：`toolUseID`→流中 tool_use→`parent_tool_use_id`→`Agent` tool_use 的 `input.subagent_type`；并发/时机已验；回调另带未声明 `agentID` 作旁证 | **需确认**是否带父 id，否则降级 |
 | agent 间消息 | `SendMessage` | 待确认 |
 | 鉴权 | 已登录 claude 自理（非 bare 读 OAuth/keychain，订阅登录） | 已登录 codex 自理 |
-| 权限（交互） | SDK `canUseTool`（同时处理权限与 AskUserQuestion；返回形状 M1-3 钉死） | approval modes / hooks |
+| 权限（交互） | SDK `canUseTool`，返回 `{behavior:'allow',updatedInput}` / `{behavior:'deny',message}`；opts 的 `title`/`decisionReason`/`blockedPath` 直映 §8.2 | approval modes / hooks |
 | 提问（AskUserQuestion） | 支持，但**仅主 agent**（子 agent 不可用）；SDK 经 `canUseTool` 应答 | 待确认 |
 
 > M4 前必须先核对 Codex App Server / exec 的事件 schema，确认归属与提问的可得性。
@@ -239,7 +240,9 @@ UI → 后端的控制消息：
 | 订阅登录：个人自用清晰，但第三方分发"提供订阅登录"受 ToS 限制 | 采取"仅托管用户自有 CLI、不中介登录"姿态；大规模分发前与 Anthropic 确认，或改用 API key |
 | 交互权限：SDK canUseTool 最省事但订阅登录属灰区；raw CLI 保登录但需自托管 MCP 权限工具 | M1 auth spike 定夺（见 §10）；适配器接口对两路一致 |
 | **AskUserQuestion 不支持子 agent**（已验证）：多选提问只能来自主 agent | 提问归位仅对主 agent；子 agent 只归位权限/状态/输出，§8.4 已据此收敛 |
-| 子 agent 权限请求归属：平台已在提示中标注发起 agent（真实例已证），仅需确认程序取值字段 | M1-1 已定向：canUseTool 不带发起 agent，走流中 `parent_tool_use_id` 关联；M1-2 真跑钉死字段/时机 |
+| 子 agent 权限请求归属 | **M1-2 已钉死**：`toolUseID`→流→`parent_tool_use_id`→`subagent_type`；并发/时机已验，后台/嵌套 M1-3 确认 |
+| `canUseTool` 被"安全工具自动放行"短路（Task/Bash echo 不触发），只有必审工具触发 | 适配器以**消息流为主数据源**管归属与可见性，`canUseTool` 仅当准否通道——二者解耦 |
+| 归位主路径依赖运行时存在但 `.d.ts` 未声明的 opts 字段（`toolUseID`） | 钉 SDK 版本；加契约测试，字段缺失即响铃；备用按 `toolName+input+时序` 关联 |
 | `--bare` 未来可能成 `-p` 默认，会跳过 OAuth 强制 API key | 显式以非 bare 运行；启动自检认证方式 |
 | VSCode/Cursor 集成终端泄漏 `ELECTRON_RUN_AS_NODE=1`，令 electron 退化纯 Node、`require('electron')` 无 app | dev/start 脚本前置 `env -u ELECTRON_RUN_AS_NODE`（仅作用该进程）；跨平台写法 M1 补 |
 
