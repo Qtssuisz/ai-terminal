@@ -23,7 +23,7 @@ const api: RendererApi = {
     return () => ipcRenderer.off(IPC.sessionEvent, handler)
   },
 
-  startSession: () => ipcRenderer.invoke(IPC.sessionStart),
+  startSession: (options) => ipcRenderer.invoke(IPC.sessionStart, options),
 
   sendControl: (message: ControlMessage) => ipcRenderer.send(IPC.sessionControl, message),
 

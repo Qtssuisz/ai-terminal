@@ -5,7 +5,18 @@
 
 import type { ControlMessage } from './control'
 import type { NormalizedEvent } from './events'
+import type { BackendKind } from './primitives'
 import type { TerminalApi } from './terminal'
+
+/** 开会话的参数。省略 backend 即默认走真实 Claude Code（PRD §9→M1）。 */
+export interface SessionStartOptions {
+  /** 后端选择；`mock` 供 dev/测试不烧 quota，省略或 `claude-code` 走真实。 */
+  backend?: BackendKind
+  /** 真实后端的首轮 prompt（mock 忽略）。 */
+  prompt?: string
+  /** 会话工作目录（真实后端用）。 */
+  cwd?: string
+}
 
 /** IPC 通道名；两侧都从这里取，避免字符串手写漂移。 */
 export const IPC = {
@@ -54,8 +65,8 @@ export interface RendererApi {
   ping(): Promise<PongPayload>
   /** 订阅归一化事件；返回退订函数。必须先订阅再 `startSession()`。 */
   onSessionEvent(listener: (event: NormalizedEvent) => void): () => void
-  /** 请求主进程建会话并开跑；重复调用会丢弃旧会话、重开一个。 */
-  startSession(): Promise<void>
+  /** 请求主进程建会话并开跑；重复调用会丢弃旧会话、重开一个。省略 options 即默认真实后端。 */
+  startSession(options?: SessionStartOptions): Promise<void>
   /** 发一条控制消息给后端适配器。 */
   sendControl(message: ControlMessage): void
   /** 终端外壳：开/写/改尺寸/关 PTY，以及订阅其输出（M0-4）。 */

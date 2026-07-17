@@ -122,8 +122,11 @@ export class ClaudeCodeAdapter implements BackendAdapter {
   start(): void {
     if (this.started || this.controller.signal.aborted) return
     this.started = true
-    // 首轮 prompt 入队。
+    // 单发模式：首轮 prompt 入队后即关闭输入流，query() 跑完该轮即结束 → session.result 落地。
+    // 流式输入本可维持多轮，但那样 query() 会一直等下一条输入、单轮任务永不终止（真跑实测）。
+    // 多轮 input.send 归 §11 后续；本期一个会话 = 一次 agent 任务，与 mock 终态行为一致。
     this.pushInput(this.options.prompt)
+    this.closeInput()
     void this.run()
   }
 
@@ -154,6 +157,7 @@ export class ClaudeCodeAdapter implements BackendAdapter {
         return
       }
       case 'input.send':
+        // 单发模式下输入已关闭，此调用惰性无效；多轮追加归 §11 后续。
         this.pushInput(message.text)
         return
       case 'permission.setMode':
@@ -297,6 +301,7 @@ export class ClaudeCodeAdapter implements BackendAdapter {
   // ── 流式输入 ────────────────────────────────────────────────────────
 
   private pushInput(text: string): void {
+    if (this.inputClosed) return // 单发模式关闭后不再接受输入（多轮归 §11）。
     const item: SdkUserInput = { type: 'user', parent_tool_use_id: null, message: { role: 'user', content: text } }
     const waiting = this.inputResolvers.shift()
     if (waiting) waiting({ value: item, done: false })
