@@ -165,9 +165,32 @@ describe('ClaudeCodeAdapter · AskUserQuestion 桥', () => {
     expect(q.multiSelect).toBe(true)
     expect(q.options.map((o) => o.label)).toEqual(['PR#3', 'PR#5'])
 
-    adapter.send({ type: 'question.answer', questionId: q.questionId, selection: ['PR#3'] })
+    adapter.send({ type: 'question.answer', questionId: q.questionId, selection: ['PR#3', 'PR#5'] })
     await tick(10)
+    // M1-5 真跑钉死：应答经 updatedInput.answers（question 文本→选中 label，多选逗号分隔）。
     expect(answered?.behavior).toBe('allow')
+    const updatedInput = (answered as { updatedInput?: Record<string, unknown> }).updatedInput
+    expect((updatedInput?.answers as Record<string, string>)?.['先补哪些？']).toBe('PR#3, PR#5')
+    adapter.stop()
+  })
+
+  it('permission allow 不带 updatedInput（省略即用原 input，防清空）', async () => {
+    let received: PermissionResult | undefined
+    const query: QueryFn = ({ options }) => (async function* () {
+      yield { type: 'system', subtype: 'init', session_id: 's', cwd: '/tmp', model: 'claude-opus-4-8' } as SdkMessage
+      received = await options.canUseTool('Bash', { command: 'ls' }, { toolUseID: 'b1', title: 'Bash' })
+      yield { type: 'result', subtype: 'success', is_error: false, result: 'x', usage: { output_tokens: 1 } } as SdkMessage
+    })()
+    const adapter = new ClaudeCodeAdapter({ prompt: 'go', query, now: () => 0 })
+    const events = collect(adapter)
+    adapter.start()
+    await tick(10)
+    const perm = events.find((e) => e.type === 'tool.permission_required') as
+      | Extract<NormalizedEvent, { type: 'tool.permission_required' }>
+    adapter.send({ type: 'permission.respond', toolUseId: perm.toolUseId, optionId: 'allow-once', decision: 'allow_once' })
+    await tick(10)
+    // 关键：allow 不含 updatedInput（否则会清空 { command:'ls' }）
+    expect(received).toEqual({ behavior: 'allow' })
     adapter.stop()
   })
 })

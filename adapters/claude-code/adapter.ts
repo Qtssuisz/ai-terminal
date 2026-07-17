@@ -18,9 +18,9 @@ import { ClaudeStreamTranslator } from './translate'
  * query 依赖注入：默认用真实 SDK，测试注入 mock —— 翻译/路由/生命周期全可单测，无需真调用。
  */
 
-/** canUseTool 的返回（M1-2 实测钉死的 behavior 形）。 */
+/** canUseTool 的返回（M1-2 实测 behavior 形）。updatedInput 可选：省略即用原 input（M1-5 钉死）。 */
 export type PermissionResult =
-  | { behavior: 'allow'; updatedInput: Record<string, unknown> }
+  | { behavior: 'allow'; updatedInput?: Record<string, unknown> }
   | { behavior: 'deny'; message: string }
 
 /** canUseTool 第三参数：SDK 运行时实有字段（含未声明的 toolUseID/agentID，见 §12 告诫）。 */
@@ -141,8 +141,9 @@ export class ClaudeCodeAdapter implements BackendAdapter {
         } else if (message.decision === 'edit') {
           resolve({ behavior: 'allow', updatedInput: message.updatedInput as Record<string, unknown> })
         } else {
-          // allow_once / allow_always：behavior 均为 allow（记住规则可另附 suggestions，本期从简）。
-          resolve({ behavior: 'allow', updatedInput: {} })
+          // allow_once / allow_always：behavior allow，**不带 updatedInput** —— 省略即用原 input；
+          // 传 {} 会把工具入参清空（PermissionResult.updatedInput 可选，M1-5 实测坑）。
+          resolve({ behavior: 'allow' })
         }
         return
       }
@@ -152,8 +153,16 @@ export class ClaudeCodeAdapter implements BackendAdapter {
         this.pendingQuestions.delete(message.questionId)
         const input = this.questionInputs.get(message.questionId) ?? {}
         this.questionInputs.delete(message.questionId)
-        // AskUserQuestion 应答：把选择塞回 updatedInput（形状待 M1-5 真跑核对，此处走通路由）。
-        resolve({ behavior: 'allow', updatedInput: { ...input, _answers: message.selection } })
+        // AskUserQuestion 应答（M1-5 真跑钉死）：updatedInput.answers 映射「question 文本 → 选中 label」，
+        // 多选逗号分隔。question.asked 映射的是首个 question，故按其文本回填。
+        const questions = Array.isArray((input as { questions?: unknown }).questions)
+          ? ((input as { questions: Array<{ question?: string }> }).questions)
+          : []
+        const questionText = questions[0]?.question ?? ''
+        resolve({
+          behavior: 'allow',
+          updatedInput: { ...input, answers: { [questionText]: message.selection.join(', ') } }
+        })
         return
       }
       case 'input.send':
