@@ -10,6 +10,11 @@ import type { NormalizedEvent } from './events'
 export const IPC = {
   /** invoke/handle：连通性自检（M0-1）。 */
   ping: 'app:ping',
+  /**
+   * invoke/handle：渲染进程订阅完毕后请求开跑，主进程据此建会话。
+   * 必须由渲染进程主动发起 —— 主进程自行开跑会抢在订阅之前，剧本开头的事件就丢了。
+   */
+  sessionStart: 'session:start',
   /** main → renderer 单向推送：一条归一化事件（M0-3 起由适配器喂）。 */
   sessionEvent: 'session:event',
   /** renderer → main 单向发送：一条控制消息（M0-3 起由适配器消费）。 */
@@ -33,8 +38,10 @@ export interface PongPayload {
 export interface RendererApi {
   /** 往返自检：发一次 ping，拿主进程的 pong。 */
   ping(): Promise<PongPayload>
-  /** 订阅归一化事件；返回退订函数。 */
+  /** 订阅归一化事件；返回退订函数。必须先订阅再 `startSession()`。 */
   onSessionEvent(listener: (event: NormalizedEvent) => void): () => void
+  /** 请求主进程建会话并开跑；重复调用会丢弃旧会话、重开一个。 */
+  startSession(): Promise<void>
   /** 发一条控制消息给后端适配器。 */
   sendControl(message: ControlMessage): void
 }

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, shell } from 'electron'
 import { registerIpcHandlers } from './ipc'
+import { registerSessionHandlers, stopSession } from './session'
 
 /** dev 下由 electron-vite 注入；生产为 undefined，走本地文件。 */
 const rendererUrl = process.env['ELECTRON_RENDERER_URL']
@@ -28,6 +29,11 @@ function createWindow(): BrowserWindow {
   // 首帧就绪再显示，避免空白窗口一闪。
   window.once('ready-to-show', () => window.show())
 
+  // 窗口关掉就停会话，否则剧本剩下的定时器会把进程吊住。
+  // 先取出 id：`closed` 触发时窗口已销毁，届时再读属性会抛。
+  const windowId = window.id
+  window.once('closed', () => stopSession(windowId))
+
   // 外链走系统浏览器，不在应用内开新窗。
   window.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url)
@@ -45,6 +51,7 @@ function createWindow(): BrowserWindow {
 
 void app.whenReady().then(() => {
   registerIpcHandlers()
+  registerSessionHandlers()
   createWindow()
 
   // macOS：点 dock 图标且无窗口时重开一个。
