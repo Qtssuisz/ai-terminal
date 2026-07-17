@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.14 |
+| 版本 | v0.15 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -162,8 +162,9 @@ UI → 后端的控制消息：
 
 **8.4 提问与来源归位**
 - **当前范围（已定）**：所有提问（AskUserQuestion）统一走**主 agent**。子 agent 需要用户决策时，由主 agent 代为提出——弹出多选浮层正常应答。本期不做子 agent 提问的结构化归属（受平台约束：AskUserQuestion 不支持子 agent）。
+- 提问应答形状（M1-5 实测）：经 `canUseTool` 的 `updatedInput.answers` 回传——键为 question 文本、值为选中 option 的 `label`（多选逗号分隔）；未答时 tool_result 为 "did not answer"。
 - **子 agent 状态展示（本期重点）**：提问虽走主 agent，UI 仍在 teams 面板实时显示各子 agent 的状态 / 进度 / 输出（见 §8.3）。这是本期 teams-first 的主要价值。
-- **权限请求归位（M1-2 已钉死）**：归位链——`canUseTool` 的 `toolUseID` → 流中该 tool_use 消息 → 其 `parent_tool_use_id` = 派生该子 agent 的 `Agent` tool_use 的 id → 该 tool_use 的 `input.subagent_type` 即子 agent 名。`tool_result` 亦带 `parent_tool_use_id`，归属贯穿子 agent 整段上下文。并发（各自 parent 不串扰）与时机（tool_use 早于权限回调到达、无需等待）均已实测。回调另带未声明的 `agentID`（不透明实例 id，需查找表）作旁证，主路径不依赖它。后台/嵌套为同一 `parent_tool_use_id` 递归，M1-3 真实多层任务确认。拿不到降级为按会话分组（§7）。
+- **权限请求归位（M1-2 已钉死）**：归位链——`canUseTool` 的 `toolUseID` → 流中该 tool_use 消息 → 其 `parent_tool_use_id` = 派生该子 agent 的 `Agent` tool_use 的 id → 该 tool_use 的 `input.subagent_type` 即子 agent 名。`tool_result` 亦带 `parent_tool_use_id`，归属贯穿子 agent 整段上下文。并发（各自 parent 不串扰）与时机（tool_use 早于权限回调到达、无需等待）均已实测。回调另带未声明的 `agentID`（不透明实例 id，需查找表）作旁证，主路径不依赖它。后台/嵌套为同一 `parent_tool_use_id` 递归，**已确认**（M1-5 嵌套真跑：主→child→grandchild 递归对上）。拿不到降级为按会话分组（§7）。
 - **Backlog（后续再议，先记录）**：主 agent 代问时其文本常含子 agent 名字（非结构化）；后续可尝试从主 agent 文本推断"实际是哪个子 agent 需要此决策"，做软性来源标注。本期不实现。
 
 **8.5 Diff / 审阅**
@@ -225,7 +226,7 @@ UI → 后端的控制消息：
 | 子 agent 归属 | 已钉死：`toolUseID`→流中 tool_use→`parent_tool_use_id`→`Agent` tool_use 的 `input.subagent_type`；并发/时机已验；回调另带未声明 `agentID` 作旁证 | **需确认**是否带父 id，否则降级 |
 | agent 间消息 | `SendMessage` | 待确认 |
 | 鉴权 | 已登录 claude 自理（非 bare 读 OAuth/keychain，订阅登录） | 已登录 codex 自理 |
-| 权限（交互） | SDK `canUseTool`，返回 `{behavior:'allow',updatedInput}` / `{behavior:'deny',message}`；opts 的 `title`/`decisionReason`/`blockedPath` 直映 §8.2 | approval modes / hooks |
+| 权限（交互） | SDK `canUseTool`：allow 返回 `{behavior:'allow'}`（**省略 `updatedInput`**——传 `{}` 会清空工具入参）；deny 返回 `{behavior:'deny',message}`；opts `title`/`decisionReason`/`blockedPath` 直映 §8.2 | approval modes / hooks |
 | 提问（AskUserQuestion） | 支持，但**仅主 agent**（子 agent 不可用）；SDK 经 `canUseTool` 应答 | 待确认 |
 
 > M4 前必须先核对 Codex App Server / exec 的事件 schema，确认归属与提问的可得性。
