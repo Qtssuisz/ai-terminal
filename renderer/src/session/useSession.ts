@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useState } from 'react'
 import type { ControlMessage, PermissionOption, ToolPermissionRequiredEvent } from '@shared'
 import { initialState, sessionReducer, type SessionState } from './state'
 
@@ -22,11 +22,10 @@ export function useSession(): SessionHandle {
   const [state, dispatch] = useReducer(sessionReducer, initialState)
   const [running, setRunning] = useState(false)
   // 订阅要在 start 之前就位，否则剧本开头的事件会丢在路上。
-  const subscribed = useRef(false)
-
+  // 不加 ref 守卫：StrictMode 下 effect 会 mount→cleanup→mount，
+  // 守卫会让第二次 mount 提前返回、既不重订也不留 cleanup，最终一个监听器都不剩、事件全丢。
+  // 让 cleanup 各管各的即可 —— L1 订阅、L1 移除、L2 订阅，稳定后只剩 L2，不重复。
   useEffect(() => {
-    if (subscribed.current) return
-    subscribed.current = true
     return window.api.onSessionEvent((event) => dispatch({ kind: 'event', event }))
   }, [])
 
