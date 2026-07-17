@@ -149,6 +149,35 @@ describe('ClaudeStreamTranslator · 合成消息（fixture 未覆盖的映射）
     ])
   })
 
+  it('嵌套子 agent（孙 agent）：归属递归自洽（M1-5 真跑证实可发生）', () => {
+    // 真实结构：主派生 child(spawnC)，child 再派生 grandchild(spawnG，其消息 parent=spawnC）
+    const t = new ClaudeStreamTranslator()
+    t.translate(init)
+    // 主 agent 派生 child
+    t.translate({
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: { role: 'assistant', content: [{ type: 'tool_use', id: 'spawnC', name: 'Agent', input: { subagent_type: 'child' } }] }
+    } as SdkMessage)
+    // child 派生 grandchild（消息 parent = spawnC）
+    const out = t.translate({
+      type: 'assistant',
+      parent_tool_use_id: 'spawnC',
+      message: { role: 'assistant', content: [{ type: 'tool_use', id: 'spawnG', name: 'Agent', input: { subagent_type: 'grandchild' } }] }
+    } as SdkMessage)
+
+    // grandchild 的 Agent 调用记为 tool.requested，发起者 = child（agentId=spawnC）
+    const req = out.find((e) => (e as { type: string }).type === 'tool.requested') as
+      Extract<NormalizedEvent, { type: 'tool.requested' }>
+    expect(req.agentId).toBe('spawnC')
+    // grandchild 的 subagent.spawned：agentId=spawnG，parentToolUseId 自指 → reducer 经 toolUseOrigin[spawnG]=spawnC 解析到 child
+    const spawned = out.find((e) => (e as { type: string }).type === 'subagent.spawned') as
+      Extract<NormalizedEvent, { type: 'subagent.spawned' }>
+    expect(spawned.agentId).toBe('spawnG')
+    expect(spawned.parentToolUseId).toBe('spawnG')
+    expect(spawned.subagentType).toBe('grandchild')
+  })
+
   it('SendMessage 工具 → agent.message', () => {
     const t = new ClaudeStreamTranslator()
     t.translate(init)

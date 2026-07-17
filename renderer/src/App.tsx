@@ -46,7 +46,9 @@ export function App(): JSX.Element {
                 onClick={() =>
                   session.start({
                     backend: 'claude-code',
-                    prompt: '并行派 2 个 general-purpose 子 agent，各用 Bash 跑一条 echo（echo A / echo B），跑完即停。'
+                    prompt:
+                      '并行派 2 个 general-purpose 子 agent。第一个：用 Write 在 /tmp 建文件 demo.txt（内容随意）。' +
+                      '第二个：用 Bash 跑 `echo hi`。都跑完即停，你自己不动手。'
                   })
                 }
                 disabled={session.running && !session.state.result}
