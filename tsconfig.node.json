@@ -4,8 +4,13 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ES2022"],
-    "types": ["node", "electron-vite/node"],
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node",
+      "electron-vite/node"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
@@ -17,15 +22,21 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@shared": ["shared/index.ts"],
-      "@adapters/*": ["adapters/*"]
+      "@shared": [
+        "shared/index.ts"
+      ],
+      "@adapters/*": [
+        "adapters/*"
+      ]
     }
   },
   "include": [
     "main/**/*",
     "shared/**/*",
     "adapters/**/*",
+    "e2e/**/*",
     "electron.vite.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "playwright.config.ts"
   ]
 }

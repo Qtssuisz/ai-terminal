@@ -23,6 +23,7 @@ export type {
   AgentThinkingEvent,
   ContextUpdatedEvent,
   DiffProposedEvent,
+  EventDraft,
   EventOf,
   NormalizedEvent,
   NormalizedEventBase,
