@@ -58,6 +58,19 @@ export type {
 } from './control'
 export { isControl } from './control'
 
+// 终端外壳
+export type {
+  TerminalApi,
+  TerminalDataPayload,
+  TerminalExitPayload,
+  TerminalId,
+  TerminalResizePayload,
+  TerminalSpawnOptions
+} from './terminal'
+
+// 主题（取自 MarkdownToPDF 的 Claude 暖色配色）
+export { TERMINAL_FONT, TERMINAL_SCROLLBACK, TERMINAL_THEME, UI_THEME } from './theme'
+
 // 主 ↔ 渲染 IPC 契约
 export type { PongPayload, RendererApi } from './ipc'
 export { IPC } from './ipc'

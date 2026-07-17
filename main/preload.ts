@@ -1,5 +1,14 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC, type ControlMessage, type NormalizedEvent, type RendererApi } from '@shared'
+import {
+  IPC,
+  type ControlMessage,
+  type NormalizedEvent,
+  type RendererApi,
+  type TerminalDataPayload,
+  type TerminalExitPayload,
+  type TerminalId,
+  type TerminalSpawnOptions
+} from '@shared'
 
 /**
  * 唯一的主↔渲染桥。渲染进程拿不到 ipcRenderer，只能用这张 API 面。
@@ -16,7 +25,31 @@ const api: RendererApi = {
 
   startSession: () => ipcRenderer.invoke(IPC.sessionStart),
 
-  sendControl: (message: ControlMessage) => ipcRenderer.send(IPC.sessionControl, message)
+  sendControl: (message: ControlMessage) => ipcRenderer.send(IPC.sessionControl, message),
+
+  terminal: {
+    create: (options: TerminalSpawnOptions): Promise<TerminalId> =>
+      ipcRenderer.invoke(IPC.terminalCreate, options),
+
+    write: (id: TerminalId, data: string) => ipcRenderer.send(IPC.terminalInput, id, data),
+
+    resize: (id: TerminalId, cols: number, rows: number) =>
+      ipcRenderer.send(IPC.terminalResize, { id, cols, rows }),
+
+    close: (id: TerminalId) => ipcRenderer.send(IPC.terminalClose, id),
+
+    onData: (listener: (payload: TerminalDataPayload) => void) => {
+      const handler = (_e: IpcRendererEvent, payload: TerminalDataPayload) => listener(payload)
+      ipcRenderer.on(IPC.terminalData, handler)
+      return () => ipcRenderer.off(IPC.terminalData, handler)
+    },
+
+    onExit: (listener: (payload: TerminalExitPayload) => void) => {
+      const handler = (_e: IpcRendererEvent, payload: TerminalExitPayload) => listener(payload)
+      ipcRenderer.on(IPC.terminalExit, handler)
+      return () => ipcRenderer.off(IPC.terminalExit, handler)
+    }
+  }
 }
 
 contextBridge.exposeInMainWorld('api', api)
