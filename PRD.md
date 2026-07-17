@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 工作名 | AI Terminal |
-| 版本 | v0.12 |
+| 版本 | v0.13 |
 | 日期 | 2026-07-16 |
 | 状态 | 草案 · 待评审 |
 | PM | Claude（本会话） |
@@ -128,6 +128,8 @@ UI → 后端的控制消息：
 > 设计原则：**按能力超集设计，优雅降级**。某后端拿不到 `parentToolUseId` 时，归属退化为"按会话分组"而非"按 agent 精确归位"。
 >
 > v0.7 已应用（M0-2 实测收紧）：事件同时带 `agentId`（稳定，→ lane）与 `parentToolUseId`（→ 派生树），适配器负责由后者映射前者；`session.started` 增 `mainAgent`；`tool.permission_required` 展开为 §8.2 字段；`permission.respond` 拆判别 union；`AgentStatus` 含 `failed`、`subagent.finished` 增 `isError`。
+>
+> v0.13（M1-3 实测）：`session.result` 为终态、迭代结束只发一次（真实流中背景子 agent 各产一条 `result`，中间的仅更 `context.updated`）；`subagent.spawned.agentId` = 派生它的 `Agent` tool_use id。
 
 ---
 
@@ -242,7 +244,7 @@ UI → 后端的控制消息：
 | **AskUserQuestion 不支持子 agent**（已验证）：多选提问只能来自主 agent | 提问归位仅对主 agent；子 agent 只归位权限/状态/输出，§8.4 已据此收敛 |
 | 子 agent 权限请求归属 | **M1-2 已钉死**：`toolUseID`→流→`parent_tool_use_id`→`subagent_type`；并发/时机已验，后台/嵌套 M1-3 确认 |
 | `canUseTool` 被"安全工具自动放行"短路（Task/Bash echo 不触发），只有必审工具触发 | 适配器以**消息流为主数据源**管归属与可见性，`canUseTool` 仅当准否通道——二者解耦 |
-| 归位主路径依赖运行时存在但 `.d.ts` 未声明的 opts 字段（`toolUseID`） | 钉 SDK 版本；加契约测试，字段缺失即响铃；备用按 `toolName+input+时序` 关联 |
+| 归位主路径依赖运行时存在但 `.d.ts` 未声明的 opts 字段（`toolUseID`） | 钉 SDK 版本（`@anthropic-ai/claude-agent-sdk@^0.3.212`）；契约测试（需真实 SDK，M1-4 落），字段缺失即响铃；备用按 `toolName+input+时序` 关联 |
 | `--bare` 未来可能成 `-p` 默认，会跳过 OAuth 强制 API key | 显式以非 bare 运行；启动自检认证方式 |
 | VSCode/Cursor 集成终端泄漏 `ELECTRON_RUN_AS_NODE=1`，令 electron 退化纯 Node、`require('electron')` 无 app | dev/start 脚本前置 `env -u ELECTRON_RUN_AS_NODE`（仅作用该进程）；跨平台写法 M1 补 |
 
