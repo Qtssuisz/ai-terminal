@@ -10,7 +10,8 @@ export default defineConfig({
     }
   },
   test: {
+    // 默认 node；组件测（.tsx）文件头用 `// @vitest-environment jsdom` 单独切。
     environment: 'node',
-    include: ['**/*.test.ts']
+    include: ['**/*.test.ts', '**/*.test.tsx']
   }
 })
