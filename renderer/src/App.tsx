@@ -32,14 +32,29 @@ export function App(): JSX.Element {
 
         <div className="titlebar-right">
           {__MOCK_TRIGGER__ && (
-            <button
-              className="mock-trigger"
-              onClick={session.start}
-              // 剧本只能从头播；跑起来后再点会重开一个会话，容易看花眼。
-              disabled={session.running && !session.state.result}
-            >
-              {session.running ? '剧本进行中' : '▶ 跑 mock 剧本'}
-            </button>
+            <>
+              <button
+                className="mock-trigger"
+                onClick={() => session.start({ backend: 'mock' })}
+                // 剧本只能从头播；跑起来后再点会重开一个会话，容易看花眼。
+                disabled={session.running && !session.state.result}
+              >
+                {session.running ? '会话进行中' : '▶ 跑 mock 剧本'}
+              </button>
+              <button
+                className="real-trigger"
+                onClick={() =>
+                  session.start({
+                    backend: 'claude-code',
+                    prompt: '并行派 2 个 general-purpose 子 agent，各用 Bash 跑一条 echo（echo A / echo B），跑完即停。'
+                  })
+                }
+                disabled={session.running && !session.state.result}
+                title="真实 Claude Code 后端（订阅登录、烧 quota）"
+              >
+                ▶ 真跑 Claude
+              </button>
+            </>
           )}
 
           <button

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useReducer, useState } from 'react'
-import type { ControlMessage, PermissionOption, ToolPermissionRequiredEvent } from '@shared'
+import type {
+  ControlMessage,
+  PermissionOption,
+  SessionStartOptions,
+  ToolPermissionRequiredEvent
+} from '@shared'
 import { initialState, sessionReducer, type SessionState } from './state'
 
 /**
@@ -10,8 +15,8 @@ export interface SessionHandle {
   state: SessionState
   /** 会话是否已开跑；dev-only 触发器据此决定文案。 */
   running: boolean
-  /** 点火：请求主进程建会话并播剧本。 */
-  start: () => void
+  /** 点火：请求主进程建会话。省略即默认真实后端；dev 触发器传 { backend:'mock' } 走脚本。 */
+  start: (options?: SessionStartOptions) => void
   /** 应答某一张权限卡片（多张并存，故须指明是哪条请求）。 */
   respondPermission: (request: ToolPermissionRequiredEvent, option: PermissionOption) => void
   /** 应答提问浮层。 */
@@ -31,9 +36,9 @@ export function useSession(): SessionHandle {
 
   const send = useCallback((message: ControlMessage) => window.api.sendControl(message), [])
 
-  const start = useCallback(() => {
+  const start = useCallback((options?: SessionStartOptions) => {
     setRunning(true)
-    window.api.startSession().catch((error: unknown) => {
+    window.api.startSession(options).catch((error: unknown) => {
       console.error('[session] start failed', error)
       setRunning(false)
     })

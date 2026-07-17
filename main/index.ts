@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, shell } from 'electron'
 import { UI_THEME } from '@shared'
 import { registerIpcHandlers } from './ipc'
-import { registerSessionHandlers, stopSession } from './session'
+import { registerSessionHandlers, stopAllSessions, stopSession } from './session'
 import { killAllTerminals, killTerminalsForWindow, registerTerminalHandlers } from './terminal'
 
 /** dev 下由 electron-vite 注入；生产为 undefined，走本地文件。 */
@@ -72,4 +72,8 @@ app.on('window-all-closed', () => {
 })
 
 // 退出前兜底：走到这里说明窗口的 `closed` 可能没轮上（如直接 Cmd+Q）。
-app.on('before-quit', () => killAllTerminals())
+// 会话也一并停，避免真实 claude 子进程成僵尸。
+app.on('before-quit', () => {
+  stopAllSessions()
+  killAllTerminals()
+})

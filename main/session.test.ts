@@ -82,7 +82,7 @@ describe('主进程会话接线', () => {
 
     const start = ipc.handlers.get(IPC.sessionStart)
     expect(start).toBeDefined()
-    await start?.({ sender } as never)
+    await start?.({ sender } as never, { backend: 'mock' } as never)
 
     const started = await waitFor(received, 'session.started')
     expect(started.backend).toBe('mock')
@@ -95,7 +95,7 @@ describe('主进程会话接线', () => {
     const received: NormalizedEvent[] = []
     const { window, sender } = makeWindow(received)
 
-    await ipc.handlers.get(IPC.sessionStart)?.({ sender } as never)
+    await ipc.handlers.get(IPC.sessionStart)?.({ sender } as never, { backend: 'mock' } as never)
     const question = await waitFor(received, 'question.asked')
 
     // 只选一个 —— 派生数应随之为 1。
@@ -119,7 +119,7 @@ describe('主进程会话接线', () => {
     const received: NormalizedEvent[] = []
     const { window, sender } = makeWindow(received)
 
-    await ipc.handlers.get(IPC.sessionStart)?.({ sender } as never)
+    await ipc.handlers.get(IPC.sessionStart)?.({ sender } as never, { backend: 'mock' } as never)
 
     const question = await waitFor(received, 'question.asked')
     ipc.listeners.get(IPC.sessionControl)?.(
@@ -155,9 +155,9 @@ describe('主进程会话接线', () => {
     const received: NormalizedEvent[] = []
     const { window, sender } = makeWindow(received)
 
-    await ipc.handlers.get(IPC.sessionStart)?.({ sender } as never)
+    await ipc.handlers.get(IPC.sessionStart)?.({ sender } as never, { backend: 'mock' } as never)
     await waitFor(received, 'session.started')
-    await ipc.handlers.get(IPC.sessionStart)?.({ sender } as never)
+    await ipc.handlers.get(IPC.sessionStart)?.({ sender } as never, { backend: 'mock' } as never)
 
     // 旧会话被停掉后不该再吐事件；只有新会话在跑。
     await new Promise((resolve) => setTimeout(resolve, 1200))
@@ -171,7 +171,7 @@ describe('主进程会话接线', () => {
     const received: NormalizedEvent[] = []
     const { window, sender } = makeWindow(received)
 
-    await ipc.handlers.get(IPC.sessionStart)?.({ sender } as never)
+    await ipc.handlers.get(IPC.sessionStart)?.({ sender } as never, { backend: 'mock' } as never)
     await waitFor(received, 'session.started')
     stopSession(window.id)
 

@@ -73,5 +73,5 @@ export type {
 export { TERMINAL_FONT, TERMINAL_SCROLLBACK, TERMINAL_THEME, UI_THEME } from './theme'
 
 // 主 ↔ 渲染 IPC 契约
-export type { PongPayload, RendererApi } from './ipc'
+export type { PongPayload, RendererApi, SessionStartOptions } from './ipc'
 export { IPC } from './ipc'
