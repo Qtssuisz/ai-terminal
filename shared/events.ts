@@ -35,7 +35,24 @@ export interface SessionStartedEvent extends NormalizedEventBase {
   mainAgent: AgentRef
 }
 
-/** 会话结束：成功或失败的终态。 */
+/**
+ * 本轮完成（多轮会话，M2-0 定案）。长驻流式下 SDK 每轮产一个 `result` → 映射到此，**非会话终态**：
+ * agent 各归 idle/done，但会话继续、可接下一轮输入。与 `session.result`（会话真结束）区分。
+ */
+export interface TurnCompletedEvent extends NormalizedEventBase {
+  type: 'turn.completed'
+  /** 本轮的最终文本（主 agent 的 result 文本）。 */
+  text: string
+  /** 本轮是否出错。 */
+  isError: boolean
+  /** 是否为用户中断所致 —— UI 据此以「已中断」而非「失败」呈现（M2-0 Q4：中断轮 is_error 也为真）。 */
+  interrupted: boolean
+}
+
+/**
+ * 会话结束：整会话的终态。长驻流式下 = 用户 stop / 关闭输入流后、query 迭代结束时发一次。
+ * （M1 单发语境下每轮即会话，故当时它兼作轮完成；M2 起轮完成走 `turn.completed`。）
+ */
 export interface SessionResultEvent extends NormalizedEventBase {
   type: 'session.result'
   sessionId: SessionId
@@ -241,6 +258,7 @@ export type NormalizedEvent =
   | DiffProposedEvent
   | AgentMessageEvent
   | ContextUpdatedEvent
+  | TurnCompletedEvent
   | SessionResultEvent
 
 /** 事件 type 字面量的 union。 */

@@ -69,8 +69,17 @@ export interface SessionState {
   pendingPermissions: ToolPermissionRequiredEvent[]
   /** 当前待应答的提问；提问仅主 agent、单个，保持聚焦式（PRD §8.4）。 */
   pendingQuestion?: QuestionAskedEvent
-  /** 会话终态。 */
+  /** 逐轮完成记录（多轮，M2-0/M2-1）；每条 turn.completed 追加一条。会话不因此终止。 */
+  turns: TurnRecord[]
+  /** 会话终态（用户 stop / 关流后）。区别于 `turns`（每轮完成）。 */
   result?: { text: string; isError: boolean }
+}
+
+/** 一轮完成的记录。`interrupted` 用于 UI 以「已中断」而非「失败」呈现（M2-0 Q4）。 */
+export interface TurnRecord {
+  text: string
+  isError: boolean
+  interrupted: boolean
 }
 
 export const initialState: SessionState = {
@@ -78,7 +87,8 @@ export const initialState: SessionState = {
   order: [],
   toolUseOrigin: {},
   messages: [],
-  pendingPermissions: []
+  pendingPermissions: [],
+  turns: []
 }
 
 export type SessionAction =
@@ -290,6 +300,13 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return {
         ...state,
         context: { usedTokens: event.usedTokens, maxTokens: event.maxTokens, pct: event.pct }
+      }
+
+    case 'turn.completed':
+      // 本轮完成：追加记录，会话**不**置终态（长驻流式，可接下一轮）。
+      return {
+        ...state,
+        turns: [...state.turns, { text: event.text, isError: event.isError, interrupted: event.interrupted }]
       }
 
     case 'session.result':

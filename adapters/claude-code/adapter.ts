@@ -56,7 +56,12 @@ export interface SdkUserInput {
   parent_tool_use_id: null
   message: { role: 'user'; content: string }
 }
-export type QueryFn = (args: QueryArgs) => AsyncIterable<SdkMessage>
+/** query() 返回的 Query 对象：异步可迭代 + 控制方法（多轮的中断/改模式靠它，M2-0 定案）。 */
+export interface QueryHandle extends AsyncIterable<SdkMessage> {
+  interrupt?(): Promise<unknown>
+  setPermissionMode?(mode: string): Promise<void>
+}
+export type QueryFn = (args: QueryArgs) => QueryHandle
 
 export interface ClaudeCodeAdapterOptions {
   /** 首轮 prompt。 */
@@ -108,6 +113,9 @@ export class ClaudeCodeAdapter implements BackendAdapter {
 
   private started = false
   private questionSeq = 0
+  private resulted = false
+  /** query() 返回的 Query 对象；多轮 interrupt/setPermissionMode 靠它。 */
+  private queryHandle: QueryHandle | undefined
 
   constructor(options: ClaudeCodeAdapterOptions) {
     this.options = options
@@ -122,11 +130,9 @@ export class ClaudeCodeAdapter implements BackendAdapter {
   start(): void {
     if (this.started || this.controller.signal.aborted) return
     this.started = true
-    // 单发模式：首轮 prompt 入队后即关闭输入流，query() 跑完该轮即结束 → session.result 落地。
-    // 流式输入本可维持多轮，但那样 query() 会一直等下一条输入、单轮任务永不终止（真跑实测）。
-    // 多轮 input.send 归 §11 后续；本期一个会话 = 一次 agent 任务，与 mock 终态行为一致。
+    // 长驻流式（M2-0 定案）：发首轮 prompt，输入流**常开**，等 input.send 喂后续轮。
+    // 会话不自终止（这正是 M1-4 单轮"挂起"的机制，多轮下是特性）；结束 = stop() 关流。
     this.pushInput(this.options.prompt)
-    this.closeInput()
     void this.run()
   }
 
@@ -166,14 +172,17 @@ export class ClaudeCodeAdapter implements BackendAdapter {
         return
       }
       case 'input.send':
-        // 单发模式下输入已关闭，此调用惰性无效；多轮追加归 §11 后续。
+        // 长驻流式：喂后续轮（M2-0 定案）。
         this.pushInput(message.text)
         return
       case 'permission.setMode':
-        // 会话中改权限模式：SDK 支持度待 M1-4 落地确认，先记录不阻断。
+        // 经 Query 对象真生效（M2-0：Query 带 setPermissionMode；M1-4 的 no-op 升级）。
+        void this.queryHandle?.setPermissionMode?.(message.mode)
         return
       case 'session.interrupt':
-        this.stop()
+        // 中断当前轮、**会话存活**（M2-0 Q4）——不是 stop()。标记 → 下一条 turn.completed 记 interrupted。
+        this.translator.markInterrupt()
+        void this.queryHandle?.interrupt?.()
         return
       default: {
         const exhaustive: never = message
@@ -184,6 +193,9 @@ export class ClaudeCodeAdapter implements BackendAdapter {
 
   stop(): void {
     if (this.controller.signal.aborted) return
+    // 会话终态：stop 前（未 abort、监听器还在）发一次 session.result（跑过至少一轮才有）。
+    // 长驻流式下 query 不会自然结束，故会话终态由 stop 触发（M2-1）。
+    this.emitSessionResultOnce()
     this.controller.abort()
     this.closeInput()
     // 悬着的权限/提问一律拒绝，避免 query 永久挂起。
@@ -203,10 +215,20 @@ export class ClaudeCodeAdapter implements BackendAdapter {
     for (const listener of this.listeners) listener(event)
   }
 
+  /** 会话终态只发一次（自然结束或 stop 触发，取先者）。 */
+  private emitSessionResultOnce(): void {
+    if (this.resulted) return
+    const result = this.translator.sessionResult()
+    if (!result) return
+    this.resulted = true
+    this.emit(result)
+  }
+
   private async run(): Promise<void> {
     const query = this.options.query ?? (await this.loadRealQuery())
     try {
-      const iterable = query({
+      // 保留 Query 对象引用：多轮的 interrupt()/setPermissionMode() 靠它（M2-0）。
+      this.queryHandle = query({
         prompt: this.inputStream(),
         options: {
           canUseTool: (toolName, input, ctx) => this.bridgeCanUseTool(toolName, input, ctx),
@@ -215,13 +237,12 @@ export class ClaudeCodeAdapter implements BackendAdapter {
           abortController: this.controller
         }
       })
-      for await (const msg of iterable) {
+      for await (const msg of this.queryHandle) {
         if (this.controller.signal.aborted) break
         for (const draft of this.translator.translate(msg)) this.emit(draft)
       }
-      // 收尾：终态只发一次（背景子 agent 会产多条 result）。
-      const result = this.translator.sessionResult()
-      if (result) this.emit(result)
+      // query 自然结束（输入流关闭）→ 会话终态。
+      this.emitSessionResultOnce()
     } catch (error) {
       if (this.controller.signal.aborted) return
       const handle = this.options.onError ?? ((e: unknown) => console.error('[claude-code] query failed', e))

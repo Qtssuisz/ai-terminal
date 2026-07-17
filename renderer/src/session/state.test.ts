@@ -269,4 +269,25 @@ describe('会话与消息', () => {
     const state = fold([started, { type: 'context.updated', usedTokens: 50, maxTokens: 200, pct: 25 }])
     expect(state.context).toEqual({ usedTokens: 50, maxTokens: 200, pct: 25 })
   })
+
+  it('turn.completed 追加到 turns、不置会话终态；session.result 才置终态（M2-1）', () => {
+    const mid = fold([
+      started,
+      { type: 'turn.completed', text: '轮1', isError: false, interrupted: false },
+      { type: 'turn.completed', text: '', isError: true, interrupted: true }
+    ])
+    expect(mid.turns).toEqual([
+      { text: '轮1', isError: false, interrupted: false },
+      { text: '', isError: true, interrupted: true }
+    ])
+    // 关键：多轮完成后会话仍未终态
+    expect(mid.result).toBeUndefined()
+
+    // 会话真结束才置 result
+    const ended = sessionReducer(mid, {
+      kind: 'event',
+      event: { type: 'session.result', sessionId: 's1', result: '会话结束', isError: false, at: 9 } as NormalizedEvent
+    })
+    expect(ended.result).toEqual({ text: '会话结束', isError: false })
+  })
 })

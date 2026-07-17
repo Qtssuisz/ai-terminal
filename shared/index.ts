@@ -34,6 +34,7 @@ export type {
   QuestionAskedEvent,
   QuestionOption,
   SessionResultEvent,
+  TurnCompletedEvent,
   SessionStartedEvent,
   SubagentFinishedEvent,
   SubagentSpawnedEvent,
