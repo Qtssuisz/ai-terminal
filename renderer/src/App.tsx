@@ -1,33 +1,41 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PermissionCards } from './PermissionCards'
 import { QuestionOverlay } from './QuestionOverlay'
+import { SessionConversation } from './SessionConversation'
 import { TeamsPanel } from './TeamsPanel'
 import { TerminalTabs } from './TerminalTabs'
 import { activeCount, waitingCount } from './session/state'
 import { useSession } from './session/useSession'
 
 /**
- * 应用外壳，PRD §2 终态：
- *   终端为底（普通命令照常跑）+ teams 面板按需唤出。
- *
- * 待用户处置分两类（PRD §8.2 v0.10 / §8.4）：
- *   - 权限请求 → 非模态堆叠卡片，可多条并存、与 teams 并存（多 agent 并发不阻塞）；
- *   - 提问 → 仅主 agent、单个，聚焦式浮层。
- *
- * 没有真实 CLI 之前，剧本需要有人点火 —— 故保留一个 dev-only 的 mock 触发器；
- * M1 接上 Claude Code 适配器后，会话由「终端里跑起 agent」触发，触发器随之删除。
+ * 应用外壳，PRD §2 终态 + M2 多轮：
+ *   终端为底 + 会话对话面板（多轮，按需/会话起自动唤出）+ teams 面板按需唤出 + 权限/提问浮层。
  */
 export function App(): JSX.Element {
   const session = useSession()
   const [teamsOpen, setTeamsOpen] = useState(false)
+  const [convOpen, setConvOpen] = useState(false)
 
   const active = activeCount(session.state)
   const waiting = waitingCount(session.state)
+
+  // 会话一起，自动唤出对话面板（用户能看见 + 接着发轮）。
+  useEffect(() => {
+    if (session.running) setConvOpen(true)
+  }, [session.running])
 
   return (
     <div className="shell">
       {/* hiddenInset 标题栏：左侧给交通灯让位，整条可拖拽窗口。 */}
       <div className="titlebar">
+        <button
+          className="conv-toggle"
+          data-open={convOpen}
+          aria-label="会话"
+          onClick={() => setConvOpen((open) => !open)}
+        >
+          会话
+        </button>
         <span className="title-name">AI Terminal</span>
 
         <div className="titlebar-right">
@@ -36,7 +44,6 @@ export function App(): JSX.Element {
               <button
                 className="mock-trigger"
                 onClick={() => session.start({ backend: 'mock' })}
-                // 剧本只能从头播；跑起来后再点会重开一个会话，容易看花眼。
                 disabled={session.running && !session.state.result}
               >
                 {session.running ? '会话进行中' : '▶ 跑 mock 剧本'}
@@ -66,7 +73,6 @@ export function App(): JSX.Element {
             onClick={() => setTeamsOpen((open) => !open)}
           >
             Teams
-            {/* 有 agent 活跃时角标提示；有人等我时角标变色 —— 「谁在等我」是核心问题（PRD §15）。 */}
             {active > 0 && (
               <span className="badge" data-waiting={waiting > 0}>
                 {waiting > 0 ? `${waiting} 等你` : active}
@@ -77,14 +83,20 @@ export function App(): JSX.Element {
       </div>
 
       <div className="workbench">
-        {/* 终端是底座，始终挂载：teams 面板开合不该打断正在跑的命令。 */}
+        {/* 会话对话面板（左）：多轮输入/历史/中断。 */}
+        {convOpen && (
+          <div className="conv-panel">
+            <SessionConversation session={session} />
+          </div>
+        )}
+        {/* 终端是底座，始终挂载：面板开合不该打断正在跑的命令。 */}
         <div className="workbench-main">
           <TerminalTabs />
         </div>
         {teamsOpen && <TeamsPanel state={session.state} />}
       </div>
 
-      {/* 权限卡片：非模态，浮在右下角，与 teams 面板并存。 */}
+      {/* 权限卡片：非模态，浮在右下角，与面板并存。 */}
       <PermissionCards
         requests={session.state.pendingPermissions}
         onRespond={session.respondPermission}
