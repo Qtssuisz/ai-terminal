@@ -2,6 +2,7 @@
   "name": "ai-terminal",
   "version": "0.0.1",
   "private": true,
+  "license": "MIT",
   "description": "Teams-first terminal for agentic coding CLIs",
   "main": "./out/main/index.js",
   "scripts": {
